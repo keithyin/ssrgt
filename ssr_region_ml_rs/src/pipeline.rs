@@ -11,7 +11,8 @@ use anyhow::{bail, Context, Result};
 use rayon::prelude::*;
 
 use crate::amplicut_stage::{self, locus_fastq};
-use crate::cli::{Cli, FlankDiscovery};
+use crate::allele_catalog::{self, CatalogConfig, CatalogDiagnostics};
+use crate::cli::{CatalogGate, Cli, FlankDiscovery};
 use crate::flank;
 use crate::genotype::{self, GenotypeOpts};
 use crate::inputs;
@@ -108,18 +109,46 @@ pub fn run(cli: &Cli) -> Result<()> {
         ..MeasureParams::default()
     };
 
-    let results: Vec<(LocusMeasurement, Vec<flank::FlankRow>)> = tasks
+    let primer_pairs = if matches!(cli.flank_discovery, FlankDiscovery::ProdCatalogV1) {
+        Some(allele_catalog::load_primer_pairs(&cli.primers)?)
+    } else {
+        None
+    };
+    let catalog_cfg = CatalogConfig {
+        measure_mode: cli.catalog_measure_mode,
+        primer_mode: cli.catalog_primer_mode,
+        ..CatalogConfig::default()
+    };
+
+    let results: Vec<(LocusMeasurement, Vec<flank::FlankRow>, Option<CatalogDiagnostics>)> = tasks
         .par_iter()
         .map(|task| match cli.flank_discovery {
-            FlankDiscovery::TemplateSsr => measure_task_template_ssr(task, &template_params, &measure_params),
-            FlankDiscovery::ClusterConsensus => measure_task_cluster_consensus(task, &measure_params),
+            FlankDiscovery::TemplateSsr => {
+                measure_task_template_ssr(task, &template_params, &measure_params)
+                    .map(|(m, f)| (m, f, None))
+            }
+            FlankDiscovery::ClusterConsensus => {
+                measure_task_cluster_consensus(task, &measure_params).map(|(m, f)| (m, f, None))
+            }
+            FlankDiscovery::ProdCatalogV1 => measure_task_prod_catalog_v1(
+                task,
+                &measure_params,
+                primer_pairs.as_ref(),
+                &catalog_cfg,
+                cli.catalog_gate,
+                cli.catalog_branch_flanks,
+            ),
         })
         .collect::<Result<Vec<_>>>()?;
     let mut flanks: Vec<flank::FlankRow> = Vec::new();
     let mut measurements: Vec<LocusMeasurement> = Vec::with_capacity(results.len());
-    for (m, mut f) in results {
+    let mut catalog_diags: Vec<CatalogDiagnostics> = Vec::new();
+    for (m, mut f, d) in results {
         measurements.push(m);
         flanks.append(&mut f);
+        if let Some(d) = d {
+            catalog_diags.push(d);
+        }
     }
 
     log::info!("calling genotypes");
@@ -155,6 +184,16 @@ pub fn run(cli: &Cli) -> Result<()> {
             measurements.len(),
             diag_path.display()
         );
+    }
+    if let Some(cat_diag_path) = &cli.catalog_diagnostics {
+        if matches!(cli.flank_discovery, FlankDiscovery::ProdCatalogV1) {
+            allele_catalog::write_catalog_diagnostics(cat_diag_path, &catalog_diags)?;
+            log::info!(
+                "wrote {} catalog diagnostics -> {}",
+                catalog_diags.len(),
+                cat_diag_path.display()
+            );
+        }
     }
     Ok(())
 }
@@ -329,4 +368,84 @@ fn measure_task_cluster_consensus(
     let seqs = inputs::read_fastq_seqs(&task.path).with_context(ctx)?;
     flank::discover_cluster_consensus(&seqs, &task.barcode, &task.primer, measure_params)
         .with_context(ctx)
+}
+
+fn measure_task_prod_catalog_v1(
+    task: &LocusTask,
+    measure_params: &MeasureParams,
+    primer_pairs: Option<&std::collections::HashMap<String, allele_catalog::PrimerPair>>,
+    catalog_cfg: &CatalogConfig,
+    gate: CatalogGate,
+    branch_flanks: bool,
+) -> Result<(LocusMeasurement, Vec<flank::FlankRow>, Option<CatalogDiagnostics>)> {
+    let ctx = || format!("locus barcode={} primer={}", task.barcode, task.primer);
+    let seqs = inputs::read_fastq_seqs(&task.path).with_context(ctx)?;
+    let pair = primer_pairs.and_then(|m| m.get(&task.primer));
+    let result =
+        allele_catalog::discover_prod_catalog_v1(&seqs, &task.barcode, &task.primer, pair, catalog_cfg, branch_flanks);
+    let allele_catalog::CatalogAmpliconResult {
+        measurement,
+        flanks,
+        mut diag,
+        n_loci,
+        min_lcs_len,
+        min_lcp_len,
+        any_boundary_specific,
+        any_low_public_flank,
+        any_compound_instability,
+    } = result;
+    let gate_label = match gate {
+        CatalogGate::Off => "off",
+        CatalogGate::Hybrid => "hybrid",
+        CatalogGate::Shadow => "shadow",
+    };
+    diag.gate = gate_label.to_string();
+    match gate {
+        CatalogGate::Off => {
+            diag.chosen = "catalog".to_string();
+            diag.gate_reason = "gate_off".to_string();
+            Ok((measurement, flanks, Some(diag)))
+        }
+        CatalogGate::Shadow => {
+            let (meas_b, flanks_b) =
+                flank::discover_cluster_consensus(&seqs, &task.barcode, &task.primer, measure_params)
+                    .with_context(ctx)?;
+            diag.chosen = "cluster_consensus".to_string();
+            diag.gate_reason = "shadow".to_string();
+            Ok((meas_b, flanks_b, Some(diag)))
+        }
+        CatalogGate::Hybrid => {
+            let _ = (min_lcs_len, min_lcp_len);
+            let structural_defect =
+                n_loci >= 3 && (any_low_public_flank || any_boundary_specific);
+            let threshold_met = structural_defect && !any_compound_instability;
+            let reason = if n_loci < 3 {
+                "n_loci_lt_3"
+            } else if any_compound_instability {
+                "compound_1bp_guard"
+            } else if any_boundary_specific {
+                "boundary_allele_specific"
+            } else if any_low_public_flank {
+                "low_public_flank"
+            } else {
+                "gate_false"
+            };
+            if threshold_met && !measurement.regions.is_empty() {
+                diag.chosen = "catalog".to_string();
+                diag.gate_reason = reason.to_string();
+                Ok((measurement, flanks, Some(diag)))
+            } else {
+                let (meas_b, flanks_b) =
+                    flank::discover_cluster_consensus(&seqs, &task.barcode, &task.primer, measure_params)
+                        .with_context(ctx)?;
+                diag.chosen = "cluster_consensus".to_string();
+                diag.gate_reason = if threshold_met {
+                    "catalog_empty".to_string()
+                } else {
+                    reason.to_string()
+                };
+                Ok((meas_b, flanks_b, Some(diag)))
+            }
+        }
+    }
 }

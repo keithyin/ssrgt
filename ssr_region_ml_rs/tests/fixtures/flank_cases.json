@@ -8,42 +8,42 @@
     "barcode": "bc1",
     "cluster_frac": "0.4444",
     "cluster_reads": "4",
-    "cluster_support": "4",
+    "cluster_support": "3",
     "flank_len_l": "25",
     "flank_len_r": "25",
-    "flank_source": "allele_weak",
+    "flank_source": "ref",
     "homology_l": "1.00",
     "homology_ok": "1",
     "homology_r": "1.00",
-    "is_hard_candidate": "1",
+    "is_hard_candidate": "0",
     "left_flank": "CTTGAGGCGGTTGAGGTATGAGCTC",
     "locus_hi": "39",
     "locus_lo": "26",
-    "locus_me": "39",
+    "locus_me": "38",
     "locus_ms": "26",
     "max_inter_purity": "1.000",
     "max_span": "18",
     "mode_detected": "1",
-    "motif": "ATGTGGx3",
+    "motif": "ATGTGGx2",
     "motif_norms": "ATGTGG",
-    "n_instances": "1",
+    "n_instances": "2",
     "n_reads": "9",
-    "n_reliable_instances": "0",
+    "n_reliable_instances": "1",
     "primer": "PM34F",
-    "ref_detected": "0",
+    "ref_detected": "1",
     "region_id": "PM34F_l0",
-    "rep_span": "18",
+    "rep_span": "12",
     "repeat_frac": "1.0000",
     "repeat_support_reads": "9",
     "right_flank": "ACGTTGAACGTTGAACGTACAACAT",
-    "span": "18",
+    "span": "12",
     "support": "9",
     "support_frac": "1.0000",
     "unit": "6"
    },
    {
-    "anchor_frac": "0.5556",
-    "anchor_support_reads": "5",
+    "anchor_frac": "0.3333",
+    "anchor_support_reads": "3",
     "barcode": "bc1",
     "cluster_frac": "0.4444",
     "cluster_reads": "4",
@@ -55,30 +55,108 @@
     "homology_ok": "1",
     "homology_r": "1.00",
     "is_hard_candidate": "0",
-    "left_flank": "GCTACGTTCTTTTCTTCTATGTCAC",
-    "locus_hi": "107",
-    "locus_lo": "95",
-    "locus_me": "107",
-    "locus_ms": "95",
+    "left_flank": "GATGTGGACGTTGAACGTTGAACGT",
+    "locus_hi": "62",
+    "locus_lo": "56",
+    "locus_me": "62",
+    "locus_ms": "56",
     "max_inter_purity": "1.000",
-    "max_span": "12",
+    "max_span": "6",
     "mode_detected": "1",
-    "motif": "TGx6",
-    "motif_norms": "GT",
+    "motif": "ACAx2",
+    "motif_norms": "AAC",
     "n_instances": "2",
     "n_reads": "9",
     "n_reliable_instances": "1",
     "primer": "PM34F",
     "ref_detected": "1",
     "region_id": "PM34F_l1",
-    "rep_span": "12",
-    "repeat_frac": "0.5556",
-    "repeat_support_reads": "5",
-    "right_flank": "TTAGCAGCTGGGACTGGGACTCAGG",
-    "span": "12",
-    "support": "5",
-    "support_frac": "0.5556",
+    "rep_span": "6",
+    "repeat_frac": "0.3333",
+    "repeat_support_reads": "3",
+    "right_flank": "TTTTATCAGCTACGTTCTTTTCTTC",
+    "span": "6",
+    "support": "3",
+    "support_frac": "0.3333",
+    "unit": "3"
+   },
+   {
+    "anchor_frac": "0.3333",
+    "anchor_support_reads": "3",
+    "barcode": "bc1",
+    "cluster_frac": "0.4444",
+    "cluster_reads": "4",
+    "cluster_support": "3",
+    "flank_len_l": "25",
+    "flank_len_r": "25",
+    "flank_source": "ref",
+    "homology_l": "1.00",
+    "homology_ok": "1",
+    "homology_r": "1.00",
+    "is_hard_candidate": "0",
+    "left_flank": "AACGTACAACATTTTATCAGCTACG",
+    "locus_hi": "126",
+    "locus_lo": "75",
+    "locus_me": "126",
+    "locus_ms": "76",
+    "max_inter_purity": "0.580",
+    "max_span": "50",
+    "mode_detected": "1",
+    "motif": "AGCx2;CTGGGAx2;TGx6;TTCTTx2;TTCx2",
+    "motif_norms": "ACTGGG;AGC;CTT;CTTTT;GT;GTT",
+    "n_instances": "2",
+    "n_reads": "9",
+    "n_reliable_instances": "1",
+    "primer": "PM34F",
+    "ref_detected": "1",
+    "region_id": "PM34F_l2",
+    "rep_span": "50",
+    "repeat_frac": "0.0000",
+    "repeat_support_reads": "0",
+    "right_flank": "CTCAGGCTCGGGGCGACCTGACCTA",
+    "span": "50",
+    "support": "3",
+    "support_frac": "0.3333",
     "unit": "2"
+   },
+   {
+    "anchor_frac": "0.7778",
+    "anchor_support_reads": "7",
+    "barcode": "bc1",
+    "cluster_frac": "0.4444",
+    "cluster_reads": "4",
+    "cluster_support": "3",
+    "flank_len_l": "25",
+    "flank_len_r": "16",
+    "flank_source": "ref",
+    "homology_l": "1.00",
+    "homology_ok": "1",
+    "homology_r": "1.00",
+    "is_hard_candidate": "0",
+    "left_flank": "TGGGACTGGGACTCAGGCTCGGGGC",
+    "locus_hi": "154",
+    "locus_lo": "140",
+    "locus_me": "154",
+    "locus_ms": "140",
+    "max_inter_purity": "0.857",
+    "max_span": "14",
+    "mode_detected": "1",
+    "motif": "ACCTx2;GACCTx2",
+    "motif_norms": "ACCT;ACCTG",
+    "n_instances": "2",
+    "n_reads": "9",
+    "n_reliable_instances": "1",
+    "primer": "PM34F",
+    "ref_detected": "1",
+    "region_id": "PM34F_l3",
+    "rep_span": "14",
+    "repeat_frac": "0.7778",
+    "repeat_support_reads": "7",
+    "right_flank": "ATGTTTATTCTGTGCA",
+    "span": "14",
+    "support": "7",
+    "support_frac": "0.7778",
+    "unit": "4"
    }
   ],
   "measurement": {
@@ -143,14 +221,14 @@
      "k_right": 5,
      "n_missing": 0,
      "spec": {
-      "end": 18,
+      "end": 12,
       "idx": 0,
       "left_anchor": "CTTGAGGCGGTTGAGGTAT",
-      "motifs": "ATGTGGx3",
+      "motifs": "ATGTGGx2",
       "pad_l": 6,
       "pad_r": 6,
       "right_anchor": "AACGTTGAACGTACAACAT",
-      "span": 18,
+      "span": 12,
       "start": 0,
       "unit": 6
      }
@@ -158,58 +236,156 @@
     {
      "counts": [
       [
-       12,
+       6,
+       9
+      ]
+     ],
+     "counts_adj": [
+      [
+       6,
+       9
+      ]
+     ],
+     "counts_ext": [
+      [
+       6,
+       9
+      ]
+     ],
+     "counts_raw": [
+      [
+       6,
+       9
+      ]
+     ],
+     "k_left": 5,
+     "k_right": 5,
+     "n_missing": 0,
+     "spec": {
+      "end": 6,
+      "idx": 1,
+      "left_anchor": "GATGTGGACGTTGAACGTT",
+      "motifs": "ACAx2",
+      "pad_l": 6,
+      "pad_r": 6,
+      "right_anchor": "CAGCTACGTTCTTTTCTTC",
+      "span": 6,
+      "start": 0,
+      "unit": 3
+     }
+    },
+    {
+     "counts": [
+      [
+       30,
+       4
+      ],
+      [
+       50,
        3
       ],
       [
-       16,
+       54,
        2
       ]
      ],
      "counts_adj": [
       [
-       12,
+       30,
+       4
+      ],
+      [
+       50,
        3
       ],
       [
-       16,
+       54,
        2
       ]
      ],
      "counts_ext": [
       [
-       12,
+       30,
+       4
+      ],
+      [
+       50,
        3
       ],
       [
-       16,
+       54,
        2
       ]
      ],
      "counts_raw": [
       [
-       12,
+       30,
+       4
+      ],
+      [
+       50,
        3
       ],
       [
-       16,
+       54,
        2
       ]
      ],
      "k_left": 5,
      "k_right": 5,
-     "n_missing": 4,
+     "n_missing": 0,
      "spec": {
-      "end": 12,
-      "idx": 1,
-      "left_anchor": "GCTACGTTCTTTTCTTCTA",
-      "motifs": "TGx6",
+      "end": 50,
+      "idx": 2,
+      "left_anchor": "AACGTACAACATTTTATCA",
+      "motifs": "AGCx2;CTGGGAx2;TGx6;TTCTTx2;TTCx2",
       "pad_l": 6,
       "pad_r": 6,
-      "right_anchor": "GCTGGGACTGGGACTCAGG",
-      "span": 12,
+      "right_anchor": "CTCGGGGCGACCTGACCTA",
+      "span": 50,
       "start": 0,
       "unit": 2
+     }
+    },
+    {
+     "counts": [
+      [
+       14,
+       5
+      ]
+     ],
+     "counts_adj": [
+      [
+       14,
+       5
+      ]
+     ],
+     "counts_ext": [
+      [
+       14,
+       5
+      ]
+     ],
+     "counts_raw": [
+      [
+       14,
+       5
+      ]
+     ],
+     "k_left": 5,
+     "k_right": 2,
+     "n_missing": 4,
+     "spec": {
+      "end": 14,
+      "idx": 3,
+      "left_anchor": "TGGGACTGGGACTCAGGCT",
+      "motifs": "ACCTx2;GACCTx2",
+      "pad_l": 6,
+      "pad_r": 6,
+      "right_anchor": "ATTCTGTGCA",
+      "span": 14,
+      "start": 0,
+      "unit": 4
      }
     }
    ],
@@ -219,14 +395,18 @@
      "count": 3,
      "vec": [
       12,
-      12
+      6,
+      50,
+      14
      ]
     },
     {
      "count": 2,
      "vec": [
       12,
-      16
+      6,
+      54,
+      14
      ]
     }
    ]
@@ -249,125 +429,8 @@
   "barcode": "bc1",
   "flanks": [
    {
-    "anchor_frac": "0.6250",
-    "anchor_support_reads": "85",
-    "barcode": "bc1",
-    "cluster_frac": "0.5882",
-    "cluster_reads": "80",
-    "cluster_support": "80",
-    "flank_len_l": "25",
-    "flank_len_r": "25",
-    "flank_source": "ref",
-    "homology_l": "1.00",
-    "homology_ok": "1",
-    "homology_r": "1.00",
-    "is_hard_candidate": "0",
-    "left_flank": "AGTTTGGAGCTGTTGCCTTGCCTTC",
-    "locus_hi": "55",
-    "locus_lo": "46",
-    "locus_me": "55",
-    "locus_ms": "46",
-    "max_inter_purity": "1.000",
-    "max_span": "9",
-    "mode_detected": "1",
-    "motif": "TCTx3",
-    "motif_norms": "CTT",
-    "n_instances": "3",
-    "n_reads": "136",
-    "n_reliable_instances": "2",
-    "primer": "PM39F",
-    "ref_detected": "1",
-    "region_id": "PM39F_l0",
-    "rep_span": "9",
-    "repeat_frac": "0.6250",
-    "repeat_support_reads": "85",
-    "right_flank": "GCTAGCTCTGCTGCTCTCTCCTGTG",
-    "span": "9",
-    "support": "85",
-    "support_frac": "0.6250",
-    "unit": "3"
-   },
-   {
-    "anchor_frac": "0.6250",
-    "anchor_support_reads": "85",
-    "barcode": "bc1",
-    "cluster_frac": "0.5882",
-    "cluster_reads": "80",
-    "cluster_support": "80",
-    "flank_len_l": "25",
-    "flank_len_r": "25",
-    "flank_source": "ref",
-    "homology_l": "1.00",
-    "homology_ok": "1",
-    "homology_r": "1.00",
-    "is_hard_candidate": "0",
-    "left_flank": "TTCTCTTCTTCTGCTAGCTCTGCTG",
-    "locus_hi": "74",
-    "locus_lo": "68",
-    "locus_me": "74",
-    "locus_ms": "68",
-    "max_inter_purity": "1.000",
-    "max_span": "6",
-    "mode_detected": "1",
-    "motif": "CTx3",
-    "motif_norms": "CT",
-    "n_instances": "3",
-    "n_reads": "136",
-    "n_reliable_instances": "2",
-    "primer": "PM39F",
-    "ref_detected": "1",
-    "region_id": "PM39F_l1",
-    "rep_span": "6",
-    "repeat_frac": "0.6250",
-    "repeat_support_reads": "85",
-    "right_flank": "CCTGTGGGTGGATCTTTTCCAGCCA",
-    "span": "6",
-    "support": "85",
-    "support_frac": "0.6250",
-    "unit": "2"
-   },
-   {
-    "anchor_frac": "1.0000",
-    "anchor_support_reads": "136",
-    "barcode": "bc1",
-    "cluster_frac": "0.5882",
-    "cluster_reads": "80",
-    "cluster_support": "80",
-    "flank_len_l": "25",
-    "flank_len_r": "25",
-    "flank_source": "ref",
-    "homology_l": "1.00",
-    "homology_ok": "1",
-    "homology_r": "1.00",
-    "is_hard_candidate": "0",
-    "left_flank": "GCTCTCTCCTGTGGGTGGATCTTTT",
-    "locus_hi": "150",
-    "locus_lo": "92",
-    "locus_me": "150",
-    "locus_ms": "92",
-    "max_inter_purity": "0.638",
-    "max_span": "58",
-    "mode_detected": "1",
-    "motif": "CCAGx4;GTACAGx3;TGx3",
-    "motif_norms": "ACAGGT;AGCC;GT",
-    "n_instances": "3",
-    "n_reads": "136",
-    "n_reliable_instances": "2",
-    "primer": "PM39F",
-    "ref_detected": "1",
-    "region_id": "PM39F_l2",
-    "rep_span": "58",
-    "repeat_frac": "0.0000",
-    "repeat_support_reads": "0",
-    "right_flank": "GCTGAGGATCGGATCGGCTGCCGTC",
-    "span": "58",
-    "support": "136",
-    "support_frac": "1.0000",
-    "unit": "2"
-   },
-   {
-    "anchor_frac": "0.9853",
-    "anchor_support_reads": "134",
+    "anchor_frac": "0.9926",
+    "anchor_support_reads": "135",
     "barcode": "bc1",
     "cluster_frac": "0.5882",
     "cluster_reads": "80",
@@ -380,28 +443,67 @@
     "homology_r": "1.00",
     "is_hard_candidate": "0",
     "left_flank": "TGCCGTCAAATCGCTCTGGATCCAT",
-    "locus_hi": "214",
+    "locus_hi": "222",
     "locus_lo": "193",
-    "locus_me": "214",
+    "locus_me": "222",
     "locus_ms": "193",
-    "max_inter_purity": "1.000",
-    "max_span": "21",
+    "max_inter_purity": "0.929",
+    "max_span": "29",
     "mode_detected": "1",
-    "motif": "TGGx7",
+    "motif": "TGGx2;TGGx7",
     "motif_norms": "GGT",
     "n_instances": "3",
     "n_reads": "136",
     "n_reliable_instances": "2",
     "primer": "PM39F",
     "ref_detected": "1",
-    "region_id": "PM39F_l3",
-    "rep_span": "21",
-    "repeat_frac": "0.9853",
-    "repeat_support_reads": "134",
-    "right_flank": "CCTGGTGGGCAGGGCCAGCGTGTCT",
-    "span": "21",
-    "support": "134",
-    "support_frac": "0.9853",
+    "region_id": "PM39F_l1",
+    "rep_span": "29",
+    "repeat_frac": "0.9926",
+    "repeat_support_reads": "135",
+    "right_flank": "GCAGGGCCAGCGTGTCTGCCATTGG",
+    "span": "29",
+    "support": "135",
+    "support_frac": "0.9926",
+    "unit": "3"
+   },
+   {
+    "anchor_frac": "0.9926",
+    "anchor_support_reads": "135",
+    "barcode": "bc1",
+    "cluster_frac": "0.5882",
+    "cluster_reads": "80",
+    "cluster_support": "80",
+    "flank_len_l": "25",
+    "flank_len_r": "22",
+    "flank_source": "ref",
+    "homology_l": "1.00",
+    "homology_ok": "1",
+    "homology_r": "1.00",
+    "is_hard_candidate": "0",
+    "left_flank": "GGGCCAGCGTGTCTGCCATTGGCGC",
+    "locus_hi": "280",
+    "locus_lo": "250",
+    "locus_me": "280",
+    "locus_ms": "250",
+    "max_inter_purity": "0.633",
+    "max_span": "30",
+    "mode_detected": "1",
+    "motif": "CGTx2;GAGx2;GATCx2",
+    "motif_norms": "AGG;ATCG;CGT",
+    "n_instances": "5",
+    "n_reads": "136",
+    "n_reliable_instances": "3",
+    "primer": "PM39F",
+    "ref_detected": "1",
+    "region_id": "PM39F_l2",
+    "rep_span": "30",
+    "repeat_frac": "0.0000",
+    "repeat_support_reads": "0",
+    "right_flank": "GTCTGTTTCTGGTTCGCGTCCA",
+    "span": "30",
+    "support": "135",
+    "support_frac": "0.9926",
     "unit": "3"
    }
   ],
@@ -437,56 +539,88 @@
     {
      "counts": [
       [
-       9,
-       85
+       26,
+       5
       ],
       [
-       15,
-       51
+       28,
+       1
+      ],
+      [
+       29,
+       128
+      ],
+      [
+       30,
+       2
       ]
      ],
      "counts_adj": [
       [
-       9,
-       85
+       26,
+       5
       ],
       [
-       15,
-       51
+       28,
+       1
+      ],
+      [
+       29,
+       128
+      ],
+      [
+       30,
+       2
       ]
      ],
      "counts_ext": [
       [
-       9,
-       85
+       26,
+       5
       ],
       [
-       15,
-       51
+       28,
+       1
+      ],
+      [
+       29,
+       128
+      ],
+      [
+       30,
+       2
       ]
      ],
      "counts_raw": [
       [
-       9,
-       85
+       26,
+       5
       ],
       [
-       15,
-       51
+       28,
+       1
+      ],
+      [
+       29,
+       128
+      ],
+      [
+       30,
+       2
       ]
      ],
      "k_left": 5,
      "k_right": 5,
      "n_missing": 0,
      "spec": {
-      "end": 9,
+      "end": 29,
       "idx": 0,
-      "left_anchor": "AGTTTGGAGCTGTTGCCTT",
-      "motifs": "TCTx3",
+      "left_anchor": "TGCCGTCAAATCGCTCTGG",
+      "motifs": "TGGx2;TGGx7",
       "pad_l": 6,
       "pad_r": 6,
-      "right_anchor": "TCTGCTGCTCTCTCCTGTG",
-      "span": 9,
+      "right_anchor": "CCAGCGTGTCTGCCATTGG",
+      "span": 29,
       "start": 0,
       "unit": 3
      }
@@ -494,202 +628,40 @@
     {
      "counts": [
       [
-       6,
-       85
-      ],
-      [
-       7,
-       51
+       30,
+       136
       ]
      ],
      "counts_adj": [
       [
-       6,
-       85
-      ],
-      [
-       7,
-       51
+       30,
+       136
       ]
      ],
      "counts_ext": [
       [
-       6,
-       85
-      ],
-      [
-       7,
-       51
+       30,
+       136
       ]
      ],
      "counts_raw": [
       [
-       6,
-       85
-      ],
-      [
-       7,
-       51
+       30,
+       136
       ]
      ],
      "k_left": 5,
-     "k_right": 5,
+     "k_right": 4,
      "n_missing": 0,
      "spec": {
-      "end": 6,
+      "end": 30,
       "idx": 1,
-      "left_anchor": "TTCTCTTCTTCTGCTAGCT",
-      "motifs": "CTx3",
+      "left_anchor": "GGGCCAGCGTGTCTGCCAT",
+      "motifs": "CGTx2;GAGx2;GATCx2",
       "pad_l": 6,
       "pad_r": 6,
-      "right_anchor": "GGTGGATCTTTTCCAGCCA",
-      "span": 6,
-      "start": 0,
-      "unit": 2
-     }
-    },
-    {
-     "counts": [
-      [
-       54,
-       52
-      ],
-      [
-       58,
-       84
-      ]
-     ],
-     "counts_adj": [
-      [
-       54,
-       52
-      ],
-      [
-       58,
-       84
-      ]
-     ],
-     "counts_ext": [
-      [
-       54,
-       52
-      ],
-      [
-       58,
-       84
-      ]
-     ],
-     "counts_raw": [
-      [
-       54,
-       52
-      ],
-      [
-       58,
-       84
-      ]
-     ],
-     "k_left": 5,
-     "k_right": 5,
-     "n_missing": 0,
-     "spec": {
-      "end": 58,
-      "idx": 2,
-      "left_anchor": "GCTCTCTCCTGTGGGTGGA",
-      "motifs": "CCAGx4;GTACAGx3;TGx3",
-      "pad_l": 6,
-      "pad_r": 6,
-      "right_anchor": "GATCGGATCGGCTGCCGTC",
-      "span": 58,
-      "start": 0,
-      "unit": 2
-     }
-    },
-    {
-     "counts": [
-      [
-       18,
-       5
-      ],
-      [
-       20,
-       1
-      ],
-      [
-       21,
-       128
-      ],
-      [
-       22,
-       2
-      ]
-     ],
-     "counts_adj": [
-      [
-       18,
-       5
-      ],
-      [
-       20,
-       1
-      ],
-      [
-       21,
-       128
-      ],
-      [
-       22,
-       2
-      ]
-     ],
-     "counts_ext": [
-      [
-       18,
-       5
-      ],
-      [
-       20,
-       1
-      ],
-      [
-       21,
-       128
-      ],
-      [
-       22,
-       2
-      ]
-     ],
-     "counts_raw": [
-      [
-       18,
-       5
-      ],
-      [
-       20,
-       1
-      ],
-      [
-       21,
-       128
-      ],
-      [
-       22,
-       2
-      ]
-     ],
-     "k_left": 5,
-     "k_right": 5,
-     "n_missing": 0,
-     "spec": {
-      "end": 21,
-      "idx": 3,
-      "left_anchor": "TGCCGTCAAATCGCTCTGG",
-      "motifs": "TGGx7",
-      "pad_l": 6,
-      "pad_r": 6,
-      "right_anchor": "GGGCAGGGCCAGCGTGTCT",
-      "span": 21,
+      "right_anchor": "TTCTGGTTCGCGTCCA",
+      "span": 30,
       "start": 0,
       "unit": 3
      }
@@ -698,66 +670,31 @@
    "template_len": 302,
    "vec_counts": [
     {
-     "count": 1,
+     "count": 5,
      "vec": [
-      9,
-      6,
-      54,
-      21
-     ]
-    },
-    {
-     "count": 2,
-     "vec": [
-      9,
-      6,
-      58,
-      18
+      26,
+      30
      ]
     },
     {
      "count": 1,
      "vec": [
-      9,
-      6,
-      58,
-      20
+      28,
+      30
      ]
     },
     {
-     "count": 79,
+     "count": 128,
      "vec": [
-      9,
-      6,
-      58,
-      21
+      29,
+      30
      ]
     },
     {
      "count": 2,
      "vec": [
-      9,
-      6,
-      58,
-      22
-     ]
-    },
-    {
-     "count": 3,
-     "vec": [
-      15,
-      7,
-      54,
-      18
-     ]
-    },
-    {
-     "count": 48,
-     "vec": [
-      15,
-      7,
-      54,
-      21
+      30,
+      30
      ]
     }
    ]
@@ -913,34 +850,34 @@
     "cluster_frac": "1.0000",
     "cluster_reads": "1",
     "cluster_support": "1",
-    "flank_len_l": "25",
+    "flank_len_l": "8",
     "flank_len_r": "25",
     "flank_source": "ref",
     "homology_l": "1.00",
     "homology_ok": "1",
     "homology_r": "1.00",
     "is_hard_candidate": "0",
-    "left_flank": "AGACTTTTGACAAAGGGCTACTAGC",
-    "locus_hi": "76",
-    "locus_lo": "56",
-    "locus_me": "76",
-    "locus_ms": "56",
-    "max_inter_purity": "0.850",
-    "max_span": "20",
+    "left_flank": "ACTGATCG",
+    "locus_hi": "14",
+    "locus_lo": "8",
+    "locus_me": "14",
+    "locus_ms": "8",
+    "max_inter_purity": "1.000",
+    "max_span": "6",
     "mode_detected": "1",
-    "motif": "GTGx4;TAGx3",
-    "motif_norms": "AGT;GGT",
+    "motif": "CGAx2",
+    "motif_norms": "ACG",
     "n_instances": "1",
     "n_reads": "1",
     "n_reliable_instances": "1",
     "primer": "PM37F",
     "ref_detected": "1",
     "region_id": "PM37F_l0",
-    "rep_span": "20",
+    "rep_span": "6",
     "repeat_frac": "1.0000",
     "repeat_support_reads": "1",
-    "right_flank": "TCACACTGAAGACATCGTAGTACGT",
-    "span": "20",
+    "right_flank": "GTTAATTCAAACATGGTAGACTTTT",
+    "span": "6",
     "support": "1",
     "support_frac": "1.0000",
     "unit": "3"
@@ -959,27 +896,66 @@
     "homology_ok": "1",
     "homology_r": "1.00",
     "is_hard_candidate": "0",
-    "left_flank": "TGAAGACATCGTAGTACGTCCGCAT",
-    "locus_hi": "113",
-    "locus_lo": "107",
-    "locus_me": "113",
-    "locus_ms": "107",
-    "max_inter_purity": "1.000",
-    "max_span": "6",
+    "left_flank": "AACATGGTAGACTTTTGACAAAGGG",
+    "locus_hi": "76",
+    "locus_lo": "48",
+    "locus_me": "76",
+    "locus_ms": "48",
+    "max_inter_purity": "0.750",
+    "max_span": "28",
     "mode_detected": "1",
-    "motif": "AGx3",
-    "motif_norms": "AG",
+    "motif": "CTAGx2;CTAx2;GTGx4;TAGx3",
+    "motif_norms": "ACT;AGCT;AGT;GGT",
     "n_instances": "1",
     "n_reads": "1",
     "n_reliable_instances": "1",
     "primer": "PM37F",
     "ref_detected": "1",
     "region_id": "PM37F_l1",
-    "rep_span": "6",
+    "rep_span": "28",
     "repeat_frac": "1.0000",
     "repeat_support_reads": "1",
+    "right_flank": "TCACACTGAAGACATCGTAGTACGT",
+    "span": "28",
+    "support": "1",
+    "support_frac": "1.0000",
+    "unit": "3"
+   },
+   {
+    "anchor_frac": "1.0000",
+    "anchor_support_reads": "1",
+    "barcode": "bc1",
+    "cluster_frac": "1.0000",
+    "cluster_reads": "1",
+    "cluster_support": "1",
+    "flank_len_l": "25",
+    "flank_len_r": "25",
+    "flank_source": "ref",
+    "homology_l": "1.00",
+    "homology_ok": "1",
+    "homology_r": "1.00",
+    "is_hard_candidate": "0",
+    "left_flank": "GTGGTGGTGTCACACTGAAGACATC",
+    "locus_hi": "113",
+    "locus_lo": "92",
+    "locus_me": "113",
+    "locus_ms": "92",
+    "max_inter_purity": "0.619",
+    "max_span": "21",
+    "mode_detected": "1",
+    "motif": "AGx3;GTAx2",
+    "motif_norms": "AG;AGT",
+    "n_instances": "1",
+    "n_reads": "1",
+    "n_reliable_instances": "1",
+    "primer": "PM37F",
+    "ref_detected": "1",
+    "region_id": "PM37F_l2",
+    "rep_span": "21",
+    "repeat_frac": "0.0000",
+    "repeat_support_reads": "0",
     "right_flank": "GTCCCTCGCGGTAGCTAGGACGAAA",
-    "span": "6",
+    "span": "21",
     "support": "1",
     "support_frac": "1.0000",
     "unit": "2"
@@ -998,27 +974,27 @@
     "homology_ok": "1",
     "homology_r": "1.00",
     "is_hard_candidate": "0",
-    "left_flank": "CTCGCGGTAGCTAGGACGAAAGCAA",
+    "left_flank": "AGGTCCCTCGCGGTAGCTAGGACGA",
     "locus_hi": "148",
-    "locus_lo": "142",
+    "locus_lo": "136",
     "locus_me": "148",
-    "locus_ms": "142",
-    "max_inter_purity": "1.000",
-    "max_span": "6",
+    "locus_ms": "136",
+    "max_inter_purity": "0.833",
+    "max_span": "12",
     "mode_detected": "1",
-    "motif": "GCx3",
-    "motif_norms": "CG",
+    "motif": "AAGCx2;GCx3",
+    "motif_norms": "AAGC;CG",
     "n_instances": "1",
     "n_reads": "1",
     "n_reliable_instances": "1",
     "primer": "PM37F",
     "ref_detected": "1",
-    "region_id": "PM37F_l2",
-    "rep_span": "6",
+    "region_id": "PM37F_l3",
+    "rep_span": "12",
     "repeat_frac": "1.0000",
     "repeat_support_reads": "1",
     "right_flank": "GAAGCGACTTTATCAGCTGAAATGA",
-    "span": "6",
+    "span": "12",
     "support": "1",
     "support_frac": "1.0000",
     "unit": "2"
@@ -1036,40 +1012,40 @@
     {
      "counts": [
       [
-       20,
+       6,
        1
       ]
      ],
      "counts_adj": [
       [
-       20,
+       6,
        1
       ]
      ],
      "counts_ext": [
       [
-       20,
+       6,
        1
       ]
      ],
      "counts_raw": [
       [
-       20,
+       6,
        1
       ]
      ],
-     "k_left": 5,
+     "k_left": 2,
      "k_right": 5,
      "n_missing": 0,
      "spec": {
-      "end": 20,
+      "end": 6,
       "idx": 0,
-      "left_anchor": "AGACTTTTGACAAAGGGCT",
-      "motifs": "GTGx4;TAGx3",
-      "pad_l": 6,
+      "left_anchor": "ACTGATCG",
+      "motifs": "CGAx2",
+      "pad_l": 0,
       "pad_r": 6,
-      "right_anchor": "TGAAGACATCGTAGTACGT",
-      "span": 20,
+      "right_anchor": "TCAAACATGGTAGACTTTT",
+      "span": 6,
       "start": 0,
       "unit": 3
      }
@@ -1077,25 +1053,25 @@
     {
      "counts": [
       [
-       6,
+       28,
        1
       ]
      ],
      "counts_adj": [
       [
-       6,
+       28,
        1
       ]
      ],
      "counts_ext": [
       [
-       6,
+       28,
        1
       ]
      ],
      "counts_raw": [
       [
-       6,
+       28,
        1
       ]
      ],
@@ -1103,14 +1079,55 @@
      "k_right": 5,
      "n_missing": 0,
      "spec": {
-      "end": 6,
+      "end": 28,
       "idx": 1,
-      "left_anchor": "TGAAGACATCGTAGTACGT",
-      "motifs": "AGx3",
+      "left_anchor": "AACATGGTAGACTTTTGAC",
+      "motifs": "CTAGx2;CTAx2;GTGx4;TAGx3",
+      "pad_l": 6,
+      "pad_r": 6,
+      "right_anchor": "TGAAGACATCGTAGTACGT",
+      "span": 28,
+      "start": 0,
+      "unit": 3
+     }
+    },
+    {
+     "counts": [
+      [
+       21,
+       1
+      ]
+     ],
+     "counts_adj": [
+      [
+       21,
+       1
+      ]
+     ],
+     "counts_ext": [
+      [
+       21,
+       1
+      ]
+     ],
+     "counts_raw": [
+      [
+       21,
+       1
+      ]
+     ],
+     "k_left": 5,
+     "k_right": 5,
+     "n_missing": 0,
+     "spec": {
+      "end": 21,
+      "idx": 2,
+      "left_anchor": "GTGGTGGTGTCACACTGAA",
+      "motifs": "AGx3;GTAx2",
       "pad_l": 6,
       "pad_r": 6,
       "right_anchor": "CGCGGTAGCTAGGACGAAA",
-      "span": 6,
+      "span": 21,
       "start": 0,
       "unit": 2
      }
@@ -1118,25 +1135,25 @@
     {
      "counts": [
       [
-       6,
+       12,
        1
       ]
      ],
      "counts_adj": [
       [
-       6,
+       12,
        1
       ]
      ],
      "counts_ext": [
       [
-       6,
+       12,
        1
       ]
      ],
      "counts_raw": [
       [
-       6,
+       12,
        1
       ]
      ],
@@ -1144,14 +1161,14 @@
      "k_right": 5,
      "n_missing": 0,
      "spec": {
-      "end": 6,
-      "idx": 2,
-      "left_anchor": "CTCGCGGTAGCTAGGACGA",
-      "motifs": "GCx3",
+      "end": 12,
+      "idx": 3,
+      "left_anchor": "AGGTCCCTCGCGGTAGCTA",
+      "motifs": "AAGCx2;GCx3",
       "pad_l": 6,
       "pad_r": 6,
       "right_anchor": "ACTTTATCAGCTGAAATGA",
-      "span": 6,
+      "span": 12,
       "start": 0,
       "unit": 2
      }
@@ -1162,9 +1179,10 @@
     {
      "count": 1,
      "vec": [
-      20,
       6,
-      6
+      28,
+      21,
+      12
      ]
     }
    ]

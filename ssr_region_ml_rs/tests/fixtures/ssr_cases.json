@@ -51,6 +51,27 @@
  {
   "hits": [
    {
+    "end": 28,
+    "motif": "CA",
+    "reps": 2,
+    "start": 24,
+    "unit": 2
+   },
+   {
+    "end": 72,
+    "motif": "CAA",
+    "reps": 2,
+    "start": 66,
+    "unit": 3
+   },
+   {
+    "end": 98,
+    "motif": "TC",
+    "reps": 2,
+    "start": 94,
+    "unit": 2
+   },
+   {
     "end": 108,
     "motif": "TCTG",
     "reps": 3,
@@ -65,11 +86,74 @@
     "unit": 2
    },
    {
+    "end": 195,
+    "motif": "TTTCAT",
+    "reps": 2,
+    "start": 183,
+    "unit": 6
+   },
+   {
+    "end": 197,
+    "motif": "TCA",
+    "reps": 2,
+    "start": 191,
+    "unit": 3
+   },
+   {
+    "end": 209,
+    "motif": "TC",
+    "reps": 2,
+    "start": 205,
+    "unit": 2
+   },
+   {
+    "end": 224,
+    "motif": "CA",
+    "reps": 2,
+    "start": 220,
+    "unit": 2
+   },
+   {
+    "end": 266,
+    "motif": "CA",
+    "reps": 2,
+    "start": 262,
+    "unit": 2
+   },
+   {
+    "end": 271,
+    "motif": "GC",
+    "reps": 2,
+    "start": 267,
+    "unit": 2
+   },
+   {
+    "end": 277,
+    "motif": "CA",
+    "reps": 2,
+    "start": 273,
+    "unit": 2
+   },
+   {
     "end": 285,
     "motif": "AAG",
     "reps": 3,
     "start": 276,
     "unit": 3
+   },
+   {
+    "end": 287,
+    "motif": "AG",
+    "reps": 2,
+    "start": 283,
+    "unit": 2
+   },
+   {
+    "end": 311,
+    "motif": "CGAC",
+    "reps": 2,
+    "start": 303,
+    "unit": 4
    },
    {
     "end": 327,
@@ -85,10 +169,59 @@
  {
   "hits": [
    {
+    "end": 6,
+    "motif": "AC",
+    "reps": 2,
+    "start": 2,
+    "unit": 2
+   },
+   {
+    "end": 16,
+    "motif": "AC",
+    "reps": 2,
+    "start": 12,
+    "unit": 2
+   },
+   {
+    "end": 25,
+    "motif": "AG",
+    "reps": 2,
+    "start": 21,
+    "unit": 2
+   },
+   {
     "end": 76,
     "motif": "TC",
     "reps": 15,
     "start": 46,
+    "unit": 2
+   },
+   {
+    "end": 80,
+    "motif": "GT",
+    "reps": 2,
+    "start": 76,
+    "unit": 2
+   },
+   {
+    "end": 84,
+    "motif": "GC",
+    "reps": 2,
+    "start": 80,
+    "unit": 2
+   },
+   {
+    "end": 97,
+    "motif": "GC",
+    "reps": 2,
+    "start": 93,
+    "unit": 2
+   },
+   {
+    "end": 101,
+    "motif": "AT",
+    "reps": 2,
+    "start": 97,
     "unit": 2
    },
    {
@@ -97,6 +230,76 @@
     "reps": 3,
     "start": 107,
     "unit": 3
+   },
+   {
+    "end": 139,
+    "motif": "AG",
+    "reps": 2,
+    "start": 135,
+    "unit": 2
+   },
+   {
+    "end": 143,
+    "motif": "AGT",
+    "reps": 2,
+    "start": 137,
+    "unit": 3
+   },
+   {
+    "end": 182,
+    "motif": "GC",
+    "reps": 2,
+    "start": 178,
+    "unit": 2
+   },
+   {
+    "end": 197,
+    "motif": "GT",
+    "reps": 2,
+    "start": 193,
+    "unit": 2
+   },
+   {
+    "end": 215,
+    "motif": "CCAG",
+    "reps": 2,
+    "start": 207,
+    "unit": 4
+   },
+   {
+    "end": 218,
+    "motif": "CAG",
+    "reps": 2,
+    "start": 212,
+    "unit": 3
+   },
+   {
+    "end": 220,
+    "motif": "AG",
+    "reps": 2,
+    "start": 216,
+    "unit": 2
+   },
+   {
+    "end": 231,
+    "motif": "GCAT",
+    "reps": 2,
+    "start": 223,
+    "unit": 4
+   },
+   {
+    "end": 237,
+    "motif": "GT",
+    "reps": 2,
+    "start": 233,
+    "unit": 2
+   },
+   {
+    "end": 257,
+    "motif": "TA",
+    "reps": 2,
+    "start": 253,
+    "unit": 2
    }
   ],
   "name": "real_S01__PM03F",
@@ -104,6 +307,34 @@
  },
  {
   "hits": [
+   {
+    "end": 33,
+    "motif": "CTGT",
+    "reps": 2,
+    "start": 25,
+    "unit": 4
+   },
+   {
+    "end": 40,
+    "motif": "TG",
+    "reps": 2,
+    "start": 36,
+    "unit": 2
+   },
+   {
+    "end": 46,
+    "motif": "AG",
+    "reps": 2,
+    "start": 42,
+    "unit": 2
+   },
+   {
+    "end": 55,
+    "motif": "CAG",
+    "reps": 2,
+    "start": 49,
+    "unit": 3
+   },
    {
     "end": 66,
     "motif": "TGA",
@@ -119,6 +350,13 @@
     "unit": 5
    },
    {
+    "end": 99,
+    "motif": "TTAA",
+    "reps": 2,
+    "start": 91,
+    "unit": 4
+   },
+   {
     "end": 141,
     "motif": "CT",
     "reps": 21,
@@ -126,10 +364,101 @@
     "unit": 2
    },
    {
+    "end": 145,
+    "motif": "CTG",
+    "reps": 2,
+    "start": 139,
+    "unit": 3
+   },
+   {
+    "end": 167,
+    "motif": "TTTA",
+    "reps": 2,
+    "start": 159,
+    "unit": 4
+   },
+   {
+    "end": 185,
+    "motif": "GTAA",
+    "reps": 2,
+    "start": 177,
+    "unit": 4
+   },
+   {
+    "end": 208,
+    "motif": "AG",
+    "reps": 2,
+    "start": 204,
+    "unit": 2
+   },
+   {
+    "end": 216,
+    "motif": "AAT",
+    "reps": 2,
+    "start": 210,
+    "unit": 3
+   },
+   {
+    "end": 230,
+    "motif": "CAA",
+    "reps": 2,
+    "start": 224,
+    "unit": 3
+   },
+   {
+    "end": 257,
+    "motif": "TTAA",
+    "reps": 2,
+    "start": 249,
+    "unit": 4
+   },
+   {
+    "end": 283,
+    "motif": "AT",
+    "reps": 2,
+    "start": 279,
+    "unit": 2
+   },
+   {
+    "end": 296,
+    "motif": "AACA",
+    "reps": 2,
+    "start": 288,
+    "unit": 4
+   },
+   {
+    "end": 306,
+    "motif": "TTGC",
+    "reps": 2,
+    "start": 298,
+    "unit": 4
+   },
+   {
+    "end": 315,
+    "motif": "GA",
+    "reps": 2,
+    "start": 311,
+    "unit": 2
+   },
+   {
     "end": 340,
     "motif": "AG",
     "reps": 3,
     "start": 334,
+    "unit": 2
+   },
+   {
+    "end": 348,
+    "motif": "GCAA",
+    "reps": 2,
+    "start": 340,
+    "unit": 4
+   },
+   {
+    "end": 354,
+    "motif": "GA",
+    "reps": 2,
+    "start": 350,
     "unit": 2
    }
   ],
@@ -139,11 +468,88 @@
  {
   "hits": [
    {
+    "end": 18,
+    "motif": "AG",
+    "reps": 2,
+    "start": 14,
+    "unit": 2
+   },
+   {
+    "end": 26,
+    "motif": "GA",
+    "reps": 2,
+    "start": 22,
+    "unit": 2
+   },
+   {
+    "end": 36,
+    "motif": "GT",
+    "reps": 2,
+    "start": 32,
+    "unit": 2
+   },
+   {
+    "end": 41,
+    "motif": "TAC",
+    "reps": 2,
+    "start": 35,
+    "unit": 3
+   },
+   {
+    "end": 46,
+    "motif": "TACA",
+    "reps": 2,
+    "start": 38,
+    "unit": 4
+   },
+   {
+    "end": 86,
+    "motif": "AG",
+    "reps": 2,
+    "start": 82,
+    "unit": 2
+   },
+   {
+    "end": 99,
+    "motif": "AT",
+    "reps": 2,
+    "start": 95,
+    "unit": 2
+   },
+   {
+    "end": 104,
+    "motif": "TCG",
+    "reps": 2,
+    "start": 98,
+    "unit": 3
+   },
+   {
+    "end": 115,
+    "motif": "CA",
+    "reps": 2,
+    "start": 111,
+    "unit": 2
+   },
+   {
     "end": 142,
     "motif": "CATC",
     "reps": 5,
     "start": 122,
     "unit": 4
+   },
+   {
+    "end": 153,
+    "motif": "AC",
+    "reps": 2,
+    "start": 149,
+    "unit": 2
+   },
+   {
+    "end": 158,
+    "motif": "CA",
+    "reps": 2,
+    "start": 154,
+    "unit": 2
    },
    {
     "end": 175,
@@ -160,6 +566,20 @@
     "unit": 2
    },
    {
+    "end": 188,
+    "motif": "GT",
+    "reps": 2,
+    "start": 184,
+    "unit": 2
+   },
+   {
+    "end": 199,
+    "motif": "TC",
+    "reps": 2,
+    "start": 195,
+    "unit": 2
+   },
+   {
     "end": 212,
     "motif": "AGC",
     "reps": 4,
@@ -167,10 +587,52 @@
     "unit": 3
    },
    {
+    "end": 223,
+    "motif": "GT",
+    "reps": 2,
+    "start": 219,
+    "unit": 2
+   },
+   {
+    "end": 235,
+    "motif": "TCA",
+    "reps": 2,
+    "start": 229,
+    "unit": 3
+   },
+   {
+    "end": 247,
+    "motif": "CCTCT",
+    "reps": 2,
+    "start": 237,
+    "unit": 5
+   },
+   {
     "end": 249,
     "motif": "CT",
     "reps": 3,
     "start": 243,
+    "unit": 2
+   },
+   {
+    "end": 271,
+    "motif": "AC",
+    "reps": 2,
+    "start": 267,
+    "unit": 2
+   },
+   {
+    "end": 286,
+    "motif": "CA",
+    "reps": 2,
+    "start": 282,
+    "unit": 2
+   },
+   {
+    "end": 289,
+    "motif": "AG",
+    "reps": 2,
+    "start": 285,
     "unit": 2
    }
   ],
@@ -180,11 +642,81 @@
  {
   "hits": [
    {
+    "end": 10,
+    "motif": "CT",
+    "reps": 2,
+    "start": 6,
+    "unit": 2
+   },
+   {
+    "end": 21,
+    "motif": "AG",
+    "reps": 2,
+    "start": 17,
+    "unit": 2
+   },
+   {
+    "end": 34,
+    "motif": "CA",
+    "reps": 2,
+    "start": 30,
+    "unit": 2
+   },
+   {
+    "end": 40,
+    "motif": "CATG",
+    "reps": 2,
+    "start": 32,
+    "unit": 4
+   },
+   {
+    "end": 65,
+    "motif": "TA",
+    "reps": 2,
+    "start": 61,
+    "unit": 2
+   },
+   {
+    "end": 79,
+    "motif": "GC",
+    "reps": 2,
+    "start": 75,
+    "unit": 2
+   },
+   {
     "end": 92,
     "motif": "GTAT",
     "reps": 3,
     "start": 80,
     "unit": 4
+   },
+   {
+    "end": 111,
+    "motif": "CGTG",
+    "reps": 2,
+    "start": 103,
+    "unit": 4
+   },
+   {
+    "end": 115,
+    "motif": "CT",
+    "reps": 2,
+    "start": 111,
+    "unit": 2
+   },
+   {
+    "end": 124,
+    "motif": "TGC",
+    "reps": 2,
+    "start": 118,
+    "unit": 3
+   },
+   {
+    "end": 130,
+    "motif": "AAT",
+    "reps": 2,
+    "start": 124,
+    "unit": 3
    },
    {
     "end": 134,
@@ -194,11 +726,53 @@
     "unit": 2
    },
    {
+    "end": 143,
+    "motif": "AT",
+    "reps": 2,
+    "start": 139,
+    "unit": 2
+   },
+   {
+    "end": 147,
+    "motif": "ATA",
+    "reps": 2,
+    "start": 141,
+    "unit": 3
+   },
+   {
+    "end": 152,
+    "motif": "CT",
+    "reps": 2,
+    "start": 148,
+    "unit": 2
+   },
+   {
+    "end": 175,
+    "motif": "CT",
+    "reps": 2,
+    "start": 171,
+    "unit": 2
+   },
+   {
+    "end": 183,
+    "motif": "CCGG",
+    "reps": 2,
+    "start": 175,
+    "unit": 4
+   },
+   {
     "end": 199,
     "motif": "CTG",
     "reps": 3,
     "start": 190,
     "unit": 3
+   },
+   {
+    "end": 232,
+    "motif": "GC",
+    "reps": 2,
+    "start": 228,
+    "unit": 2
    },
    {
     "end": 238,
@@ -208,11 +782,67 @@
     "unit": 2
    },
    {
+    "end": 244,
+    "motif": "GT",
+    "reps": 2,
+    "start": 240,
+    "unit": 2
+   },
+   {
+    "end": 251,
+    "motif": "TC",
+    "reps": 2,
+    "start": 247,
+    "unit": 2
+   },
+   {
+    "end": 274,
+    "motif": "TTG",
+    "reps": 2,
+    "start": 268,
+    "unit": 3
+   },
+   {
+    "end": 281,
+    "motif": "AG",
+    "reps": 2,
+    "start": 277,
+    "unit": 2
+   },
+   {
+    "end": 288,
+    "motif": "AG",
+    "reps": 2,
+    "start": 284,
+    "unit": 2
+   },
+   {
+    "end": 295,
+    "motif": "GAAC",
+    "reps": 2,
+    "start": 287,
+    "unit": 4
+   },
+   {
     "end": 310,
     "motif": "GAGCT",
     "reps": 3,
     "start": 295,
     "unit": 5
+   },
+   {
+    "end": 319,
+    "motif": "CAA",
+    "reps": 2,
+    "start": 313,
+    "unit": 3
+   },
+   {
+    "end": 331,
+    "motif": "CCAG",
+    "reps": 2,
+    "start": 323,
+    "unit": 4
    }
   ],
   "name": "real_S01__PM06F",
@@ -221,11 +851,39 @@
  {
   "hits": [
    {
+    "end": 9,
+    "motif": "TC",
+    "reps": 2,
+    "start": 5,
+    "unit": 2
+   },
+   {
+    "end": 12,
+    "motif": "CTC",
+    "reps": 2,
+    "start": 6,
+    "unit": 3
+   },
+   {
+    "end": 30,
+    "motif": "CTT",
+    "reps": 2,
+    "start": 24,
+    "unit": 3
+   },
+   {
     "end": 49,
     "motif": "GC",
     "reps": 3,
     "start": 43,
     "unit": 2
+   },
+   {
+    "end": 66,
+    "motif": "ACT",
+    "reps": 2,
+    "start": 60,
+    "unit": 3
    },
    {
     "end": 99,
@@ -235,11 +893,39 @@
     "unit": 4
    },
    {
+    "end": 121,
+    "motif": "AAAT",
+    "reps": 2,
+    "start": 113,
+    "unit": 4
+   },
+   {
+    "end": 128,
+    "motif": "AAG",
+    "reps": 2,
+    "start": 122,
+    "unit": 3
+   },
+   {
+    "end": 149,
+    "motif": "AGACA",
+    "reps": 2,
+    "start": 139,
+    "unit": 5
+   },
+   {
     "end": 157,
     "motif": "AAG",
     "reps": 3,
     "start": 148,
     "unit": 3
+   },
+   {
+    "end": 165,
+    "motif": "GA",
+    "reps": 2,
+    "start": 161,
+    "unit": 2
    },
    {
     "end": 193,
@@ -261,6 +947,97 @@
     "reps": 3,
     "start": 197,
     "unit": 2
+   },
+   {
+    "end": 235,
+    "motif": "AGCCGC",
+    "reps": 2,
+    "start": 223,
+    "unit": 6
+   },
+   {
+    "end": 273,
+    "motif": "TG",
+    "reps": 2,
+    "start": 269,
+    "unit": 2
+   },
+   {
+    "end": 276,
+    "motif": "GTG",
+    "reps": 2,
+    "start": 270,
+    "unit": 3
+   },
+   {
+    "end": 285,
+    "motif": "AAG",
+    "reps": 2,
+    "start": 279,
+    "unit": 3
+   },
+   {
+    "end": 294,
+    "motif": "TC",
+    "reps": 2,
+    "start": 290,
+    "unit": 2
+   },
+   {
+    "end": 302,
+    "motif": "GAA",
+    "reps": 2,
+    "start": 296,
+    "unit": 3
+   },
+   {
+    "end": 320,
+    "motif": "GTC",
+    "reps": 2,
+    "start": 314,
+    "unit": 3
+   },
+   {
+    "end": 355,
+    "motif": "AC",
+    "reps": 2,
+    "start": 351,
+    "unit": 2
+   },
+   {
+    "end": 359,
+    "motif": "CT",
+    "reps": 2,
+    "start": 355,
+    "unit": 2
+   },
+   {
+    "end": 366,
+    "motif": "TA",
+    "reps": 2,
+    "start": 362,
+    "unit": 2
+   },
+   {
+    "end": 382,
+    "motif": "GGAT",
+    "reps": 2,
+    "start": 374,
+    "unit": 4
+   },
+   {
+    "end": 386,
+    "motif": "ATC",
+    "reps": 2,
+    "start": 380,
+    "unit": 3
+   },
+   {
+    "end": 401,
+    "motif": "ATG",
+    "reps": 2,
+    "start": 395,
+    "unit": 3
    }
   ],
   "name": "real_S01__PM07F",
@@ -269,11 +1046,74 @@
  {
   "hits": [
    {
+    "end": 6,
+    "motif": "GC",
+    "reps": 2,
+    "start": 2,
+    "unit": 2
+   },
+   {
+    "end": 9,
+    "motif": "CGC",
+    "reps": 2,
+    "start": 3,
+    "unit": 3
+   },
+   {
+    "end": 21,
+    "motif": "TTGG",
+    "reps": 2,
+    "start": 13,
+    "unit": 4
+   },
+   {
+    "end": 43,
+    "motif": "TTGCC",
+    "reps": 2,
+    "start": 33,
+    "unit": 5
+   },
+   {
+    "end": 56,
+    "motif": "CTTCT",
+    "reps": 2,
+    "start": 46,
+    "unit": 5
+   },
+   {
     "end": 59,
     "motif": "TCT",
     "reps": 3,
     "start": 50,
     "unit": 3
+   },
+   {
+    "end": 62,
+    "motif": "TG",
+    "reps": 2,
+    "start": 58,
+    "unit": 2
+   },
+   {
+    "end": 75,
+    "motif": "GCTCT",
+    "reps": 2,
+    "start": 65,
+    "unit": 5
+   },
+   {
+    "end": 81,
+    "motif": "TG",
+    "reps": 2,
+    "start": 77,
+    "unit": 2
+   },
+   {
+    "end": 86,
+    "motif": "GTGG",
+    "reps": 2,
+    "start": 78,
+    "unit": 4
    },
    {
     "end": 105,
@@ -283,10 +1123,66 @@
     "unit": 4
    },
    {
+    "end": 110,
+    "motif": "GCC",
+    "reps": 2,
+    "start": 104,
+    "unit": 3
+   },
+   {
     "end": 119,
     "motif": "TG",
     "reps": 3,
     "start": 113,
+    "unit": 2
+   },
+   {
+    "end": 125,
+    "motif": "TGTGC",
+    "reps": 2,
+    "start": 115,
+    "unit": 5
+   },
+   {
+    "end": 127,
+    "motif": "GC",
+    "reps": 2,
+    "start": 123,
+    "unit": 2
+   },
+   {
+    "end": 140,
+    "motif": "TA",
+    "reps": 2,
+    "start": 136,
+    "unit": 2
+   },
+   {
+    "end": 162,
+    "motif": "GGATC",
+    "reps": 2,
+    "start": 152,
+    "unit": 5
+   },
+   {
+    "end": 182,
+    "motif": "CT",
+    "reps": 2,
+    "start": 178,
+    "unit": 2
+   },
+   {
+    "end": 209,
+    "motif": "GTT",
+    "reps": 2,
+    "start": 203,
+    "unit": 3
+   },
+   {
+    "end": 252,
+    "motif": "TC",
+    "reps": 2,
+    "start": 248,
     "unit": 2
    },
    {
@@ -297,11 +1193,88 @@
     "unit": 2
    },
    {
+    "end": 274,
+    "motif": "TGA",
+    "reps": 2,
+    "start": 268,
+    "unit": 3
+   },
+   {
+    "end": 286,
+    "motif": "GAAT",
+    "reps": 2,
+    "start": 278,
+    "unit": 4
+   },
+   {
     "end": 340,
     "motif": "TGG",
     "reps": 7,
     "start": 319,
     "unit": 3
+   },
+   {
+    "end": 348,
+    "motif": "TGG",
+    "reps": 2,
+    "start": 342,
+    "unit": 3
+   },
+   {
+    "end": 363,
+    "motif": "GT",
+    "reps": 2,
+    "start": 359,
+    "unit": 2
+   },
+   {
+    "end": 376,
+    "motif": "GC",
+    "reps": 2,
+    "start": 372,
+    "unit": 2
+   },
+   {
+    "end": 382,
+    "motif": "GAG",
+    "reps": 2,
+    "start": 376,
+    "unit": 3
+   },
+   {
+    "end": 383,
+    "motif": "GA",
+    "reps": 2,
+    "start": 379,
+    "unit": 2
+   },
+   {
+    "end": 398,
+    "motif": "AC",
+    "reps": 2,
+    "start": 394,
+    "unit": 2
+   },
+   {
+    "end": 406,
+    "motif": "CGT",
+    "reps": 2,
+    "start": 400,
+    "unit": 3
+   },
+   {
+    "end": 408,
+    "motif": "GT",
+    "reps": 2,
+    "start": 404,
+    "unit": 2
+   },
+   {
+    "end": 424,
+    "motif": "CG",
+    "reps": 2,
+    "start": 420,
+    "unit": 2
    }
   ],
   "name": "real_S01__PM39F",
@@ -309,6 +1282,48 @@
  },
  {
   "hits": [
+   {
+    "end": 10,
+    "motif": "CT",
+    "reps": 2,
+    "start": 6,
+    "unit": 2
+   },
+   {
+    "end": 21,
+    "motif": "AG",
+    "reps": 2,
+    "start": 17,
+    "unit": 2
+   },
+   {
+    "end": 34,
+    "motif": "CA",
+    "reps": 2,
+    "start": 30,
+    "unit": 2
+   },
+   {
+    "end": 40,
+    "motif": "CATG",
+    "reps": 2,
+    "start": 32,
+    "unit": 4
+   },
+   {
+    "end": 50,
+    "motif": "AG",
+    "reps": 2,
+    "start": 46,
+    "unit": 2
+   },
+   {
+    "end": 55,
+    "motif": "GA",
+    "reps": 2,
+    "start": 51,
+    "unit": 2
+   },
    {
     "end": 60,
     "motif": "AT",
@@ -324,11 +1339,53 @@
     "unit": 4
    },
    {
+    "end": 83,
+    "motif": "TA",
+    "reps": 2,
+    "start": 79,
+    "unit": 2
+   },
+   {
+    "end": 97,
+    "motif": "GC",
+    "reps": 2,
+    "start": 93,
+    "unit": 2
+   },
+   {
     "end": 114,
     "motif": "GTAT",
     "reps": 4,
     "start": 98,
     "unit": 4
+   },
+   {
+    "end": 133,
+    "motif": "CGTG",
+    "reps": 2,
+    "start": 125,
+    "unit": 4
+   },
+   {
+    "end": 137,
+    "motif": "CT",
+    "reps": 2,
+    "start": 133,
+    "unit": 2
+   },
+   {
+    "end": 146,
+    "motif": "TGC",
+    "reps": 2,
+    "start": 140,
+    "unit": 3
+   },
+   {
+    "end": 152,
+    "motif": "AAT",
+    "reps": 2,
+    "start": 146,
+    "unit": 3
    },
    {
     "end": 156,
@@ -338,11 +1395,46 @@
     "unit": 2
    },
    {
+    "end": 165,
+    "motif": "AT",
+    "reps": 2,
+    "start": 161,
+    "unit": 2
+   },
+   {
+    "end": 169,
+    "motif": "ATA",
+    "reps": 2,
+    "start": 163,
+    "unit": 3
+   },
+   {
+    "end": 200,
+    "motif": "CT",
+    "reps": 2,
+    "start": 196,
+    "unit": 2
+   },
+   {
+    "end": 208,
+    "motif": "CCGG",
+    "reps": 2,
+    "start": 200,
+    "unit": 4
+   },
+   {
     "end": 224,
     "motif": "CTG",
     "reps": 3,
     "start": 215,
     "unit": 3
+   },
+   {
+    "end": 256,
+    "motif": "GC",
+    "reps": 2,
+    "start": 252,
+    "unit": 2
    },
    {
     "end": 262,
@@ -352,18 +1444,236 @@
     "unit": 2
    },
    {
+    "end": 273,
+    "motif": "GT",
+    "reps": 2,
+    "start": 269,
+    "unit": 2
+   },
+   {
+    "end": 280,
+    "motif": "TC",
+    "reps": 2,
+    "start": 276,
+    "unit": 2
+   },
+   {
+    "end": 303,
+    "motif": "TTG",
+    "reps": 2,
+    "start": 297,
+    "unit": 3
+   },
+   {
+    "end": 310,
+    "motif": "AG",
+    "reps": 2,
+    "start": 306,
+    "unit": 2
+   },
+   {
     "end": 339,
     "motif": "GAGCT",
     "reps": 3,
     "start": 324,
     "unit": 5
+   },
+   {
+    "end": 348,
+    "motif": "CAA",
+    "reps": 2,
+    "start": 342,
+    "unit": 3
+   },
+   {
+    "end": 360,
+    "motif": "CCAG",
+    "reps": 2,
+    "start": 352,
+    "unit": 4
    }
   ],
   "name": "real_S02__PM06F",
   "template": "CCCTGCCTCTCAGATTCAGAGATTGACGAGCACATGCATGAACGAAAGAGCGAGATATATCGATCGATCGATGAGCAAGTATACGGCCATCAAGCGCAGTATGTATGTATGTATGCATCGGCCTCCGTGCGTGCTCTGCATGCTGCAATAATATATACCCAATATAATAGCTCAGCTGCCGGAGTACGTAGGCTTGCTCTCCGGCCGGCCATGCACTGCTGCTGCTCCCTTTATTTTGGACTGGTTTTATTTGCGCGTGTGTTGGTGAGGTGTCGATCTCATGCCATTTTCCATGCTTTGTTGGTCAGAGTGAAGCGAACAAACGAGCTGAGCTGAGCTTAGCAACAAACTTCCAGCCAGCCTA"
  },
  {
-  "hits": [],
+  "hits": [
+   {
+    "end": 15,
+    "motif": "AT",
+    "reps": 2,
+    "start": 11,
+    "unit": 2
+   },
+   {
+    "end": 22,
+    "motif": "TG",
+    "reps": 2,
+    "start": 18,
+    "unit": 2
+   },
+   {
+    "end": 38,
+    "motif": "CA",
+    "reps": 2,
+    "start": 34,
+    "unit": 2
+   },
+   {
+    "end": 50,
+    "motif": "AGT",
+    "reps": 2,
+    "start": 44,
+    "unit": 3
+   },
+   {
+    "end": 55,
+    "motif": "AGTC",
+    "reps": 2,
+    "start": 47,
+    "unit": 4
+   },
+   {
+    "end": 75,
+    "motif": "AC",
+    "reps": 2,
+    "start": 71,
+    "unit": 2
+   },
+   {
+    "end": 92,
+    "motif": "AT",
+    "reps": 2,
+    "start": 88,
+    "unit": 2
+   },
+   {
+    "end": 106,
+    "motif": "CAGTG",
+    "reps": 2,
+    "start": 96,
+    "unit": 5
+   },
+   {
+    "end": 127,
+    "motif": "GGA",
+    "reps": 2,
+    "start": 121,
+    "unit": 3
+   },
+   {
+    "end": 129,
+    "motif": "GA",
+    "reps": 2,
+    "start": 125,
+    "unit": 2
+   },
+   {
+    "end": 136,
+    "motif": "GCT",
+    "reps": 2,
+    "start": 130,
+    "unit": 3
+   },
+   {
+    "end": 139,
+    "motif": "TG",
+    "reps": 2,
+    "start": 135,
+    "unit": 2
+   },
+   {
+    "end": 143,
+    "motif": "TC",
+    "reps": 2,
+    "start": 139,
+    "unit": 2
+   },
+   {
+    "end": 166,
+    "motif": "GCT",
+    "reps": 2,
+    "start": 160,
+    "unit": 3
+   },
+   {
+    "end": 188,
+    "motif": "TTC",
+    "reps": 2,
+    "start": 182,
+    "unit": 3
+   },
+   {
+    "end": 195,
+    "motif": "CA",
+    "reps": 2,
+    "start": 191,
+    "unit": 2
+   },
+   {
+    "end": 201,
+    "motif": "AGC",
+    "reps": 2,
+    "start": 195,
+    "unit": 3
+   },
+   {
+    "end": 232,
+    "motif": "TC",
+    "reps": 2,
+    "start": 228,
+    "unit": 2
+   },
+   {
+    "end": 251,
+    "motif": "TC",
+    "reps": 2,
+    "start": 247,
+    "unit": 2
+   },
+   {
+    "end": 257,
+    "motif": "CAG",
+    "reps": 2,
+    "start": 251,
+    "unit": 3
+   },
+   {
+    "end": 278,
+    "motif": "GAA",
+    "reps": 2,
+    "start": 272,
+    "unit": 3
+   },
+   {
+    "end": 299,
+    "motif": "TC",
+    "reps": 2,
+    "start": 295,
+    "unit": 2
+   },
+   {
+    "end": 354,
+    "motif": "GCG",
+    "reps": 2,
+    "start": 348,
+    "unit": 3
+   },
+   {
+    "end": 355,
+    "motif": "GC",
+    "reps": 2,
+    "start": 351,
+    "unit": 2
+   },
+   {
+    "end": 370,
+    "motif": "CA",
+    "reps": 2,
+    "start": 366,
+    "unit": 2
+   }
+  ],
   "name": "real_no_hits_S01__PM17F",
   "template": "CGCCTTCAAGAATATCCTTGTGCCCAGCGATCTGCACAAAATGGAGTAGTCAGTCATCGATCAGGAGCCAGACACCAGACTTTTATTCATATCGTACAGTGCAGTGCTGGTTTTGGTACCTGGAGGAGAAGCTGCTGTGTCTCCACGTATTTGTCCCTGAGCTGCTTCCCAAAGGGCTTGAGTTCTTCTGCCACAAGCAGCTCGTCATACAAGCCGGCAATGCCGGGGTCTCCCTTGGCGAAAACCATCTCCAGCAGGTCCAGGGTGACCCTGAAGAATGGCCACTCGTTGTACATCTCTTTGAGGACCTGGAAGTTCCTGACGTCCTTGTCGATGGCGAACTTGAATGCGGCGCCGACTCCCAGCCACACGGGGAGGTGGAACCTGGTCTGGGTCC"
  }

@@ -15,6 +15,59 @@ pub enum FlankDiscovery {
     /// Per-amplicon allele-cluster consensus flank discovery (cluster_consensus).
     #[value(name = "cluster_consensus", alias = "prod_v4t_d7")]
     ClusterConsensus,
+    /// PRD-03 primer-anchored whole-amplicon allele catalog (prod_catalog_v1).
+    #[value(name = "prod_catalog_v1")]
+    ProdCatalogV1,
+}
+
+/// Measurement mode for `--flank-discovery prod_catalog_v1` (PRD-03).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum CatalogMeasureMode {
+    /// CIGAR boundary-mapped region length diff (CigarDiff).
+    #[value(name = "cigar", alias = "cigar_diff")]
+    Cigar,
+    /// CIGAR diff followed by stage-2 canonical repeat tract normalization.
+    #[value(name = "cigar_norm")]
+    CigarNorm,
+    /// Read-level repeat tract span overlapping the mapped window (default).
+    #[value(name = "tract")]
+    #[default]
+    Tract,
+    /// Assign each read to the nearest high-support allele template and
+    /// measure with its allele-specific region coordinates (+ tract).
+    #[value(name = "allele_tmpl_tract", alias = "allele_tmpl")]
+    AlleleTemplateTract,
+}
+
+/// Gating mode for `--flank-discovery prod_catalog_v1` (PRD-03).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum CatalogGate {
+    /// Always use the catalog measurement/flanks.
+    #[value(name = "off")]
+    Off,
+    /// Run-local hybrid gate: use catalog only when the amplicon meets the
+    /// structural-defect condition (`n_loci >= 3 && (min LCP/LCS < 15 ||
+    /// boundary_allele_specific)`), otherwise keep `cluster_consensus`.
+    #[value(name = "hybrid")]
+    Hybrid,
+    /// Shadow mode: emit catalog diagnostics but keep `cluster_consensus`
+    /// measurement/flanks (default).
+    #[value(name = "shadow")]
+    #[default]
+    Shadow,
+}
+
+/// Primer-handling mode for `--flank-discovery prod_catalog_v1`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum PrimerMode {
+    /// Trim primer ends automatically; fall back to insert-only when reads
+    /// appear to be already trimmed.
+    #[value(name = "auto")]
+    #[default]
+    Auto,
+    /// Treat input reads as already-trimmed inserts (no primer trimming).
+    #[value(name = "insert_only")]
+    InsertOnly,
 }
 
 /// SSR-region panel-kernel genotyping from demultiplexed barcode FASTQ files.
@@ -46,6 +99,28 @@ pub struct Cli {
     /// SSR flank discovery strategy (default: template_ssr).
     #[arg(long, value_enum, default_value_t = FlankDiscovery::TemplateSsr)]
     pub flank_discovery: FlankDiscovery,
+
+    /// Measurement mode for `--flank-discovery prod_catalog_v1` (default: tract).
+    #[arg(long, value_enum, default_value_t = CatalogMeasureMode::Tract)]
+    pub catalog_measure_mode: CatalogMeasureMode,
+
+    /// Gating mode for `--flank-discovery prod_catalog_v1` (default: shadow).
+    #[arg(long, value_enum, default_value_t = CatalogGate::Shadow)]
+    pub catalog_gate: CatalogGate,
+
+    /// Emit per-allele branch flank rows for boundary-allele-specific catalog
+    /// loci when `--flank-discovery prod_catalog_v1` (default: false).
+    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    pub catalog_branch_flanks: bool,
+
+    /// Optional path for `prod_catalog_v1` sidecar diagnostics (JSON Lines).
+    #[arg(long, value_name = "FILE")]
+    pub catalog_diagnostics: Option<PathBuf>,
+
+    /// Primer handling for `prod_catalog_v1`: auto (trim with insert-only
+    /// fallback) or insert_only (default: auto).
+    #[arg(long, value_enum, default_value_t = PrimerMode::Auto)]
+    pub catalog_primer_mode: PrimerMode,
 
     /// Stage-2 read-level SSR repeat boundary normalization for both
     /// flank-discovery strategies (default: on; set false to disable).
@@ -409,5 +484,76 @@ mod tests {
         ])
         .unwrap();
         assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn catalog_flags_default_and_parse() {
+        let def = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(def.flank_discovery, FlankDiscovery::TemplateSsr);
+        assert_eq!(def.catalog_measure_mode, CatalogMeasureMode::Tract);
+        assert_eq!(def.catalog_gate, CatalogGate::Shadow);
+        assert!(!def.catalog_branch_flanks);
+        assert!(def.catalog_diagnostics.is_none());
+        assert_eq!(def.catalog_primer_mode, PrimerMode::Auto);
+
+        let custom = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "prod_catalog_v1",
+            "--catalog-measure-mode",
+            "allele_tmpl_tract",
+            "--catalog-gate",
+            "hybrid",
+            "--catalog-branch-flanks",
+            "true",
+            "--catalog-diagnostics",
+            "cat.jsonl",
+            "--catalog-primer-mode",
+            "insert_only",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(custom.flank_discovery, FlankDiscovery::ProdCatalogV1);
+        assert_eq!(
+            custom.catalog_measure_mode,
+            CatalogMeasureMode::AlleleTemplateTract
+        );
+        assert_eq!(custom.catalog_gate, CatalogGate::Hybrid);
+        assert!(custom.catalog_branch_flanks);
+        assert_eq!(
+            custom.catalog_diagnostics.as_deref(),
+            Some(std::path::Path::new("cat.jsonl"))
+        );
+        assert_eq!(custom.catalog_primer_mode, PrimerMode::InsertOnly);
+        assert!(custom.validate().is_ok());
+
+        // Aliases accepted for backward-compatible naming.
+        let alias = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--catalog-measure-mode",
+            "cigar_diff",
+            "--catalog-gate",
+            "off",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(alias.catalog_measure_mode, CatalogMeasureMode::Cigar);
+        assert_eq!(alias.catalog_gate, CatalogGate::Off);
     }
 }

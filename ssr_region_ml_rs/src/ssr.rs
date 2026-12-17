@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn empty_template_yields_no_hits() {
         assert!(find_ssr_hits("").unwrap().is_empty());
-        assert!(find_ssr_hits("ACGTACGTACCGTA").unwrap().is_empty());
+        assert!(find_ssr_hits("ACGTTGCATTCCGTA").unwrap().is_empty());
     }
 
     #[test]
@@ -297,7 +297,20 @@ fn dedup_nested_v09(hits: Vec<V09Hit>) -> Vec<V09Hit> {
 /// hp_tr_finder 0.9-equivalent unit hit finder for `2-2,3-2,4-2,5-2,6-2`
 /// with rotation + nested dedup and 0-based half-open coordinates.
 pub fn find_ssr_hits_v09(template: &str) -> Result<Vec<SsrHit>> {
-    let units: [(u8, u8); 5] = [(2, 2), (3, 2), (4, 2), (5, 2), (6, 2)];
+    find_ssr_hits_v09_min_copies(template, 2)
+}
+
+/// Same v09-equivalent finder with an explicit minimum repeat-copy count for
+/// every unit (used by `prod_catalog_v1`, which follows the PRD's >=3 copies
+/// discovery rule; `find_ssr_hits_v09` keeps its existing 2-copy setting).
+pub fn find_ssr_hits_v09_min_copies(template: &str, min_copies: u8) -> Result<Vec<SsrHit>> {
+    let units: [(u8, u8); 5] = [
+        (2, min_copies),
+        (3, min_copies),
+        (4, min_copies),
+        (5, min_copies),
+        (6, min_copies),
+    ];
     let raw = unit_hits_v09(template, &units);
     let rot = dedup_rotation_v09(raw);
     let nested = dedup_nested_v09(rot);

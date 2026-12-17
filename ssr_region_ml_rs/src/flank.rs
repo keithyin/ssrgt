@@ -267,9 +267,9 @@ pub fn template_ssr_flanks_from_measurement(
 // cluster_consensus algorithm
 // ---------------------------------------------------------------------------
 
-const MIN_SSR_LEN: usize = 6;
-const HIT_MERGE_GAP: usize = 12;
-const LOCUS_MERGE_GAP: usize = 12;
+pub(crate) const MIN_SSR_LEN: usize = 6;
+pub(crate) const HIT_MERGE_GAP: usize = 12;
+pub(crate) const LOCUS_MERGE_GAP: usize = 12;
 const MIN_CLUSTER_READS: usize = 3;
 const MAX_CLUSTERS: usize = 12;
 const FLANK_LEN: usize = 25;
@@ -301,13 +301,13 @@ struct Cluster {
 }
 
 #[derive(Clone, Debug)]
-struct Reg {
-    start: usize,
-    end: usize,
-    span: usize,
-    unit: usize,
-    motifs: String,
-    motif_norms: Vec<String>,
+pub(crate) struct Reg {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) span: usize,
+    pub(crate) unit: usize,
+    pub(crate) motifs: String,
+    pub(crate) motif_norms: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -735,7 +735,7 @@ struct RawHit {
     motif_norm: String,
 }
 
-fn parse_regions_from_hits(hits: &[SsrHit], min_ssr_len: usize, merge_gap: usize) -> Vec<Reg> {
+pub(crate) fn parse_regions_from_hits(hits: &[SsrHit], min_ssr_len: usize, merge_gap: usize) -> Vec<Reg> {
     let mut raw: Vec<RawHit> = hits
         .iter()
         .filter(|h| h.reps * h.unit >= min_ssr_len)
@@ -902,7 +902,7 @@ fn boundary_maps(cigar: &str, qlen: usize, tlen: usize) -> (Vec<usize>, Vec<usiz
     )
 }
 
-fn best_global_match(seq: &str, target: &str, min_pos: usize) -> (Option<usize>, f64) {
+pub(crate) fn best_global_match(seq: &str, target: &str, min_pos: usize) -> (Option<usize>, f64) {
     if target.is_empty() || seq.len() < target.len() {
         return (None, 0.0);
     }

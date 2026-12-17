@@ -1,4 +1,5 @@
 pub mod amplicut_stage;
+pub mod allele_catalog;
 pub mod cli;
 pub mod flank;
 pub mod genotype;
@@ -12,3 +13,4 @@ pub mod pipeline;
 pub mod primer_cluster;
 pub mod ssr;
 pub mod template;
+pub mod unique_kmer;
