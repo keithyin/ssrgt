@@ -1,7 +1,7 @@
 # SSR 精确 flank 发现方案 PRD 索引
 
 日期：2026-12-17  
-背景：`ssr_region_ml_rs` 当前 `--flank-discovery prod_v4t_d7`（含 read-feedback refinement）在玉米两 run 数据上 length consistency 约 695/724（v33；all920 866/920），仍有 29 个不一致位点，其中 65.5% 为 flank 驱动（A 类弱簇/同源多余 region 34.5%，B 类边界/相位/复合 31.0%），34.5% 为下游分型模型问题（C 类）。
+背景：`ssrgt` 当前 `--flank-discovery prod_v4t_d7`（含 read-feedback refinement）在玉米两 run 数据上 length consistency 约 695/724（v33；all920 866/920），仍有 29 个不一致位点，其中 65.5% 为 flank 驱动（A 类弱簇/同源多余 region 34.5%，B 类边界/相位/复合 31.0%），34.5% 为下游分型模型问题（C 类）。
 
 ## 调研汇总（7 个并行调研）
 
@@ -46,3 +46,9 @@
 - Flank 专项（failure_analysis 建议）：flank-pair 两 run 对称率（当前 96.7% → 目标 ≥99.5%）、A+B 类不一致 ≤5/724、exact/fuzzy anchor 匹配率、多位置率 ≤5%、边界 motif 污染 ≤1%、weak/hard 行不驱动 compound call。
 - 隔离性审计：单扩增子沙箱与全量输出逐字段一致；线程数无关稳定；开发集调参、eval742/all920 固定评估，防止选择乐观。
 - 基线参考（v33）：eval724 length 695/724（het/hom 721/724）；all920 866/920 length、909/920 het/hom，54 不一致（16 个 n_regions 不同）；v4 模板基线 eval742 726–728/742；cluster d7 708/742；per-read p2 716/742。
+
+---
+
+## 下一步迭代 PRD（[next/](next/)）
+
+基于 PRD-01~04 实现与评测复盘整理的 P0/P1/P2 后续 PRD（PRD-05 ~ PRD-11），见 [next/README.md](next/README.md)。

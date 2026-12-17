@@ -1,5 +1,5 @@
-pub mod amplicut_stage;
 pub mod allele_catalog;
+pub mod amplicut_stage;
 pub mod cli;
 pub mod flank;
 pub mod genotype;

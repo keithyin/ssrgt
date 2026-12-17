@@ -73,7 +73,7 @@ pub enum PrimerMode {
 /// SSR-region panel-kernel genotyping from demultiplexed barcode FASTQ files.
 #[derive(Debug, Parser)]
 #[command(
-    name = "ssr_region_ml_rs",
+    name = "ssrgt",
     version,
     about = "Pure-Rust SSR-region panel-kernel genotyping pipeline"
 )]
@@ -304,18 +304,11 @@ mod tests {
 
     #[test]
     fn repeat_normalize_defaults_on_and_can_be_disabled() {
-        let on = Cli::try_parse_from([
-            "ssr_region_ml_rs",
-            "-p",
-            "primers.csv",
-            "-o",
-            "out",
-            "in.fastq",
-        ])
-        .unwrap();
+        let on =
+            Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
         assert!(on.repeat_normalize);
         let off = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -330,15 +323,8 @@ mod tests {
 
     #[test]
     fn primer_cluster_defaults_off_and_flags_configurable() {
-        let def = Cli::try_parse_from([
-            "ssr_region_ml_rs",
-            "-p",
-            "primers.csv",
-            "-o",
-            "out",
-            "in.fastq",
-        ])
-        .unwrap();
+        let def =
+            Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
         assert!(!def.primer_cluster_filter);
         assert_eq!(def.primer_cluster_min_reads, 10);
         assert_eq!(def.primer_cluster_consensus_frac, 0.80);
@@ -356,7 +342,7 @@ mod tests {
         assert_eq!(def.resolved_run_id(), "out");
 
         let custom = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -401,7 +387,7 @@ mod tests {
         assert_eq!(custom.resolved_run_id(), "run42");
 
         let bad = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -413,7 +399,7 @@ mod tests {
         .unwrap();
         assert!(bad.validate().is_err());
         let bad_min = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -428,22 +414,15 @@ mod tests {
 
     #[test]
     fn modal_guard_defaults_on_and_can_be_configured() {
-        let on = Cli::try_parse_from([
-            "ssr_region_ml_rs",
-            "-p",
-            "primers.csv",
-            "-o",
-            "out",
-            "in.fastq",
-        ])
-        .unwrap();
+        let on =
+            Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
         assert!(on.modal_guard);
         assert!(!on.het_refine);
         assert_eq!(on.modal_margin_per_read, 0.05);
         assert!(on.validate().is_ok());
 
         let refine = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -457,7 +436,7 @@ mod tests {
         assert!(refine.validate().is_ok());
 
         let custom = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -473,7 +452,7 @@ mod tests {
         assert_eq!(custom.modal_margin_per_read, 0.03);
 
         let bad = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -488,15 +467,8 @@ mod tests {
 
     #[test]
     fn catalog_flags_default_and_parse() {
-        let def = Cli::try_parse_from([
-            "ssr_region_ml_rs",
-            "-p",
-            "primers.csv",
-            "-o",
-            "out",
-            "in.fastq",
-        ])
-        .unwrap();
+        let def =
+            Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
         assert_eq!(def.flank_discovery, FlankDiscovery::TemplateSsr);
         assert_eq!(def.catalog_measure_mode, CatalogMeasureMode::Tract);
         assert_eq!(def.catalog_gate, CatalogGate::Shadow);
@@ -505,7 +477,7 @@ mod tests {
         assert_eq!(def.catalog_primer_mode, PrimerMode::Auto);
 
         let custom = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",
@@ -541,7 +513,7 @@ mod tests {
 
         // Aliases accepted for backward-compatible naming.
         let alias = Cli::try_parse_from([
-            "ssr_region_ml_rs",
+            "ssrgt",
             "-p",
             "primers.csv",
             "-o",

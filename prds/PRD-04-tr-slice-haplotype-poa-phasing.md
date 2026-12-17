@@ -184,4 +184,4 @@ CLI/配置建议：
 - 外部工具机制（TRGT cluster/purity/consensus、longTR/abPOA/racon、genotype_flank Layer A、HipSTR 等）：`runs/job08_flank_research/literature_survey/REPORT.md`
 - MSA/边界/allele-aware 互补证据：`runs/job08_flank_research/msa_changepoint/REPORT.md`
 - 诊断与基线：`runs/job08_flank_research/failure_analysis/REPORT.md`、`runs/job08_flank_methods/REPORT.md`、`runs/job08_flank_validation/VALIDATION.md`、`runs/job08_corn_genotyping_v33_prod_v4t_d7_flank_refine_uniform/`
-- 代码：`ssr_region_ml_rs/src/flank.rs`、`src/ssr.rs`、`src/measure.rs`、`src/normalize.rs`、`src/primer_cluster.rs`、`src/pipeline.rs`
+- 代码：`ssrgt/src/flank.rs`、`src/ssr.rs`、`src/measure.rs`、`src/normalize.rs`、`src/primer_cluster.rs`、`src/pipeline.rs`

@@ -1,5 +1,5 @@
 [package]
-name = "ssr_region_ml_rs"
+name = "ssrgt"
 version = "0.1.0"
 edition = "2021"
 description = "Pure-Rust SSR-region panel-kernel genotyping pipeline"

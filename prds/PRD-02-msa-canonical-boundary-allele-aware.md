@@ -219,4 +219,4 @@ CLI/配置建议：
 - 外部 HMM/多 motif/allele-SNV 机制：`runs/job08_flank_research/literature_survey/REPORT.md`
 - 复合/边界相位/不可辨识性分析：`runs/job08_flank_research/model_in_loop/REPORT.md`、`runs/job08_flank_research/failure_analysis/REPORT.md`
 - 基线：`runs/job08_flank_methods/REPORT.md`、`runs/job08_flank_validation/VALIDATION.md`、`runs/job08_corn_genotyping_v33_prod_v4t_d7_flank_refine_uniform/`
-- 代码：`ssr_region_ml_rs/src/flank.rs`、`src/normalize.rs`、`src/measure.rs`、`src/ssr.rs`、`src/genotype.rs`、`src/pipeline.rs`、`src/model.rs`
+- 代码：`ssrgt/src/flank.rs`、`src/normalize.rs`、`src/measure.rs`、`src/ssr.rs`、`src/genotype.rs`、`src/pipeline.rs`、`src/model.rs`

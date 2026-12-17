@@ -299,9 +299,7 @@ fn q_to_t_map(cigar: &str, qlen: usize, tlen: usize) -> Vec<usize> {
         }
     }
     let final_t = t;
-    q2t.into_iter()
-        .map(|v| v.unwrap_or(final_t))
-        .collect()
+    q2t.into_iter().map(|v| v.unwrap_or(final_t)).collect()
 }
 
 /// Target-boundary -> query-boundary map for an HW (Infix) alignment located
@@ -386,7 +384,11 @@ fn align_hw_path(query: &str, target: &str) -> Option<(i64, usize, String)> {
         return None;
     }
     let loc_start = res.locations.first().map(|&(s, _)| s).unwrap_or(0);
-    Some((res.edit_distance as i64, loc_start, res.cigar.unwrap_or_default()))
+    Some((
+        res.edit_distance as i64,
+        loc_start,
+        res.cigar.unwrap_or_default(),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -631,11 +633,7 @@ fn build_catalog(inserts: &[String], cfg: &CatalogConfig) -> Option<CatalogBuild
             g.support >= thr && l >= len_low && l <= len_high
         })
         .collect();
-    member_groups.sort_by(|a, b| {
-        b.support
-            .cmp(&a.support)
-            .then_with(|| a.rep.cmp(&b.rep))
-    });
+    member_groups.sort_by(|a, b| b.support.cmp(&a.support).then_with(|| a.rep.cmp(&b.rep)));
     member_groups.truncate(cfg.max_catalog_size.saturating_sub(1));
 
     let mut members: Vec<CatalogMember> = Vec::with_capacity(member_groups.len() + 1);
@@ -735,8 +733,8 @@ fn merge_loci(instances: Vec<Instance>, cfg: &CatalogConfig) -> Vec<RawLocus> {
                 if x.span > cfg.max_region_len {
                     return false;
                 }
-                let too_long = mode_span > 0
-                    && x.span as f64 > cfg.anomaly_span_mult * mode_span as f64;
+                let too_long =
+                    mode_span > 0 && x.span as f64 > cfg.anomaly_span_mult * mode_span as f64;
                 if too_long && !x.is_backbone && x.support < low_thr {
                     return false;
                 }
@@ -748,7 +746,11 @@ fn merge_loci(instances: Vec<Instance>, cfg: &CatalogConfig) -> Vec<RawLocus> {
             loc.instances = kept;
             loc.lo = loc.instances.iter().map(|x| x.ms).min().unwrap_or(loc.lo);
             loc.hi = loc.instances.iter().map(|x| x.me).max().unwrap_or(loc.hi);
-            if !loc.instances.iter().any(|x| x.ms == loc.seed_ms && x.me == loc.seed_me) {
+            if !loc
+                .instances
+                .iter()
+                .any(|x| x.ms == loc.seed_ms && x.me == loc.seed_me)
+            {
                 loc.seed_ms = loc.instances[0].ms;
                 loc.seed_me = loc.instances[0].me;
             }
@@ -761,16 +763,10 @@ fn merge_loci(instances: Vec<Instance>, cfg: &CatalogConfig) -> Vec<RawLocus> {
     loci
 }
 
-fn build_loci(
-    catalog: &[CatalogMember],
-    n_inserts: usize,
-    cfg: &CatalogConfig,
-) -> Vec<LocusData> {
+fn build_loci(catalog: &[CatalogMember], n_inserts: usize, cfg: &CatalogConfig) -> Vec<LocusData> {
     let mut instances: Vec<Instance> = Vec::new();
     for (ai, mem) in catalog.iter().enumerate() {
-        let Ok(hits) =
-            ssr::find_ssr_hits_v09_min_copies(&mem.seq, cfg.min_repeat_copies)
-        else {
+        let Ok(hits) = ssr::find_ssr_hits_v09_min_copies(&mem.seq, cfg.min_repeat_copies) else {
             continue;
         };
         let regs = flank::parse_regions_from_hits(&hits, cfg.min_ssr_len, cfg.hit_merge_gap);
@@ -851,8 +847,8 @@ fn build_loci(
         // catalog alleles (support >= max(10, 0.05 * n_used)) so low-support
         // sequencing-error variants do not destabilise the run-local gate.
         // When no allele reaches that threshold, fall back to all alleles.
-        let feat_rel_thr = (cfg.flank_feature_min_frac * n_inserts as f64)
-            .max(cfg.flank_feature_min_support);
+        let feat_rel_thr =
+            (cfg.flank_feature_min_frac * n_inserts as f64).max(cfg.flank_feature_min_support);
         let mut feat_alleles: Vec<(&usize, &Instance)> = by_allele
             .iter()
             .filter(|(_, x)| x.support as f64 >= feat_rel_thr)
@@ -908,11 +904,8 @@ fn build_loci(
             let compound = |m: &str| m.contains(';') || m.contains(',');
             a.span.abs_diff(b.span) == 1 && (compound(&a.motifs) || compound(&b.motifs))
         };
-        let groups = unique_kmer::distinct_boundary_groups(
-            &lf_refs,
-            &rf_refs,
-            cfg.boundary_specific_window,
-        );
+        let groups =
+            unique_kmer::distinct_boundary_groups(&lf_refs, &rf_refs, cfg.boundary_specific_window);
         let bb_lf = if !bb_insts.is_empty() {
             let st = rep.start.min(backbone.len());
             let lstart = st.saturating_sub(win);
@@ -1028,8 +1021,8 @@ fn tract_best_span(read_regs: &[flank::Reg], qs: i64, qe: i64) -> Option<i32> {
     let mut best_span: Option<usize> = None;
     for rr in read_regs {
         let ov = qe.min(rr.end as i64) - qs.max(rr.start as i64);
-        let better = ov > best_ov
-            || (ov == best_ov && ov > 0 && best_span.is_none_or(|bs| rr.span > bs));
+        let better =
+            ov > best_ov || (ov == best_ov && ov > 0 && best_span.is_none_or(|bs| rr.span > bs));
         if better {
             best_ov = ov;
             best_span = Some(rr.span);
@@ -1117,11 +1110,7 @@ fn measure_catalog(
     }
 
     for (ri, ins) in inserts.iter().enumerate() {
-        let read_regs: &[flank::Reg] = if tract_here {
-            &read_regs_all[ri]
-        } else {
-            &[]
-        };
+        let read_regs: &[flank::Reg] = if tract_here { &read_regs_all[ri] } else { &[] };
         let read_len = ins.len();
         let mut vals: Vec<Option<i32>> = vec![None; loci.len()];
         let mut ok_all = true;
@@ -1170,30 +1159,29 @@ fn measure_catalog(
             for sp_idx in 0..loci.len() {
                 let computed: Option<i32> = {
                     let sp = &loci[sp_idx];
-                    let coords: Option<(usize, usize)> =
-                        if let Some(reg) = sp.allele_regs.get(&ba) {
-                            map_coords(
-                                &best_tmap,
-                                reg.start,
-                                reg.end,
-                                best_seq_len,
-                                best_loc_start,
-                                read_len,
-                            )
-                        } else if let Some(Some((tmap, seq_len, loc_start))) =
-                            fb_maps.get(&sp.tmpl_ai)
-                        {
-                            map_coords(
-                                tmap,
-                                sp.tmpl_start,
-                                sp.tmpl_end,
-                                *seq_len,
-                                *loc_start,
-                                read_len,
-                            )
-                        } else {
-                            None
-                        };
+                    let coords: Option<(usize, usize)> = if let Some(reg) = sp.allele_regs.get(&ba)
+                    {
+                        map_coords(
+                            &best_tmap,
+                            reg.start,
+                            reg.end,
+                            best_seq_len,
+                            best_loc_start,
+                            read_len,
+                        )
+                    } else if let Some(Some((tmap, seq_len, loc_start))) = fb_maps.get(&sp.tmpl_ai)
+                    {
+                        map_coords(
+                            tmap,
+                            sp.tmpl_start,
+                            sp.tmpl_end,
+                            *seq_len,
+                            *loc_start,
+                            read_len,
+                        )
+                    } else {
+                        None
+                    };
                     match coords {
                         None => None,
                         Some((qs, qe)) => {
@@ -1346,10 +1334,7 @@ fn extended_template(
 ) -> (String, usize) {
     if used_primers {
         if let Some(p) = pair {
-            return (
-                format!("{}{}{}", p.fwd, tmpl_seq, p.rc_rev),
-                p.fwd.len(),
-            );
+            return (format!("{}{}{}", p.fwd, tmpl_seq, p.rc_rev), p.fwd.len());
         }
     }
     (tmpl_seq.to_string(), 0)
@@ -1801,9 +1786,7 @@ pub fn discover_prod_catalog_v1(
 
     let (inserts, n_trimmed, primer_mode_str, used_primers): (Vec<String>, usize, &str, bool) =
         match (cfg.primer_mode, primer_pair) {
-            (PrimerMode::InsertOnly, _) | (_, None) => {
-                (raw_upper.clone(), 0, "insert_only", false)
-            }
+            (PrimerMode::InsertOnly, _) | (_, None) => (raw_upper.clone(), 0, "insert_only", false),
             (PrimerMode::Auto, Some(pair)) => {
                 let mut cache: HashMap<&str, Option<String>> = HashMap::new();
                 let mut trimmed: Vec<String> = Vec::new();
@@ -1844,16 +1827,16 @@ pub fn discover_prod_catalog_v1(
         lens.sort_unstable();
         lens[lens.len() / 2]
     };
-    let empty_measurement = |regions: Vec<RegionMeasurement>,
-                             vec_counts: BTreeMap<Vec<i32>, u64>| LocusMeasurement {
-        barcode: barcode.to_string(),
-        primer: primer.to_string(),
-        n_reads: n_raw as u64,
-        template_len,
-        raw_len_counts: raw_len_counts.clone(),
-        regions,
-        vec_counts,
-    };
+    let empty_measurement =
+        |regions: Vec<RegionMeasurement>, vec_counts: BTreeMap<Vec<i32>, u64>| LocusMeasurement {
+            barcode: barcode.to_string(),
+            primer: primer.to_string(),
+            n_reads: n_raw as u64,
+            template_len,
+            raw_len_counts: raw_len_counts.clone(),
+            regions,
+            vec_counts,
+        };
 
     let fallback_diag = |n_trimmed: usize, primer_mode_str: &str| CatalogDiagnostics {
         barcode: barcode.to_string(),
@@ -2197,12 +2180,7 @@ mod tests {
         };
         let backbone = "GCTAGTCATGCCAGTCAGTTACTTTTGGGGCCCCAAAACGTACGTACGTAA".to_string();
         // Shorter true allele (4 bp deletion in the middle).
-        let allele = format!(
-            "{}{}{}",
-            &backbone[..25],
-            &backbone[29..],
-            ""
-        );
+        let allele = format!("{}{}{}", &backbone[..25], &backbone[29..], "");
         // Two error variants with the same single-substitution CIGAR event
         // at the same position but different alt bases.
         let p = 12usize;
@@ -2237,19 +2215,20 @@ mod tests {
     #[test]
     fn locus_merge_and_anomaly_guard() {
         let cfg = CatalogConfig::default();
-        let mk = |allele: usize, ms: usize, me: usize, span: usize, support: usize, bb: bool| Instance {
-            allele,
-            start: ms,
-            end: me,
-            span,
-            unit: 2,
-            motifs: "ACx6".to_string(),
-            motif_norms: "AC".to_string(),
-            support,
-            is_backbone: bb,
-            ms,
-            me,
-        };
+        let mk =
+            |allele: usize, ms: usize, me: usize, span: usize, support: usize, bb: bool| Instance {
+                allele,
+                start: ms,
+                end: me,
+                span,
+                unit: 2,
+                motifs: "ACx6".to_string(),
+                motif_norms: "AC".to_string(),
+                support,
+                is_backbone: bb,
+                ms,
+                me,
+            };
         let instances = vec![
             mk(0, 100, 112, 12, 50, true),
             mk(1, 102, 114, 12, 30, false),
@@ -2259,7 +2238,9 @@ mod tests {
         let loci = merge_loci(instances, &cfg);
         assert_eq!(loci.len(), 2);
         // The low-support 120 bp outlier (> 3x modal span 12) is dropped.
-        assert!(loci.iter().all(|l| l.instances.iter().all(|x| x.span == 12)));
+        assert!(loci
+            .iter()
+            .all(|l| l.instances.iter().all(|x| x.span == 12)));
         assert_eq!(loci[0].instances.len(), 2);
         assert_eq!(loci[1].instances.len(), 1);
     }
@@ -2327,7 +2308,11 @@ mod tests {
             assert!(
                 saw_short || saw_long,
                 "mode={mode:?} counts={:?}",
-                res.measurement.regions.iter().map(|r| &r.counts_adj).collect::<Vec<_>>()
+                res.measurement
+                    .regions
+                    .iter()
+                    .map(|r| &r.counts_adj)
+                    .collect::<Vec<_>>()
             );
             assert!(!res.flanks.is_empty(), "mode={mode:?}");
             for row in &res.flanks {
@@ -2369,4 +2354,3 @@ mod tests {
         assert!(v["catalog_members"].is_array());
     }
 }
-

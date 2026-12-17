@@ -4,7 +4,7 @@
 |---|---|
 | 状态 | 待评审 / 建议优先落地（Phase 1） |
 | 优先级 | P0 |
-| 范围 | `ssr_region_ml_rs` 的 `prod_v4t_d7` flank 发现与测量前置校验，不改分型模型 |
+| 范围 | `ssrgt` 的 `prod_v4t_d7` flank 发现与测量前置校验，不改分型模型 |
 | 依赖 | 无；可与 PRD-02/03 并行设计，但先于它们合入以建立可靠性基线与诊断字段 |
 | 预估工作量 | 8–12 人日（含两 run 全量验证与回归） |
 | 验收目标 | eval742 length consistency ≥ 现有 v33（约 707/742）且力争 ≥ 720/742；all920 不降；truth recall 不降、hard recall 按门控模式有明确取舍说明；无正常位点回归、无隔离性泄漏 |
@@ -259,4 +259,4 @@ for amp in amplicons (strictly isolated):
 - 外部机制（TRGT flank locator / impurity gate 等）：`runs/job08_flank_research/literature_survey/REPORT.md`（validate_mechanisms.py 及 validation_*）
 - 相位自洽修复：`runs/job08_flank_research/model_in_loop/REPORT.md`（`full_consistency.json`、`subset_consistency.json`）
 - 基线数据与报告：`runs/job08_corn_genotyping_v33_prod_v4t_d7_flank_refine_uniform/`、`runs/job08_flank_methods/REPORT.md`、`runs/job08_flank_validation/VALIDATION.md`、`runs/job08_corn_genotyping_v3/REPORT.md`
-- 代码：`ssr_region_ml_rs/src/flank.rs`、`src/measure.rs`、`src/normalize.rs`、`src/ssr.rs`、`src/cli.rs`、`src/pipeline.rs`
+- 代码：`ssrgt/src/flank.rs`、`src/measure.rs`、`src/normalize.rs`、`src/ssr.rs`、`src/cli.rs`、`src/pipeline.rs`

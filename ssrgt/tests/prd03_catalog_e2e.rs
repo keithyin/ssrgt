@@ -3,10 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ssr_region_ml_rs::cli::{
-    CatalogGate, CatalogMeasureMode, Cli, FlankDiscovery, PrimerMode,
-};
-use ssr_region_ml_rs::pipeline;
+use ssrgt::cli::{CatalogGate, CatalogMeasureMode, Cli, FlankDiscovery, PrimerMode};
+use ssrgt::pipeline;
 
 const F1: &str = "GCTAGTCATGCCAGTCAGTTAC";
 const R1: &str = "CAGTACGTCAGTTGCAATGCC";
@@ -179,9 +177,7 @@ fn catalog_hybrid_selects_catalog_and_supports_branch_flanks() {
     let flanks_text = fs::read_to_string(out_dir.join("flanks.tsv")).unwrap();
     let mut lines = flanks_text.lines();
     assert_eq!(lines.next().unwrap().split('\t').count(), 37);
-    let rows: Vec<Vec<&str>> = lines
-        .map(|l| l.split('\t').collect::<Vec<_>>())
-        .collect();
+    let rows: Vec<Vec<&str>> = lines.map(|l| l.split('\t').collect::<Vec<_>>()).collect();
     assert!(!rows.is_empty());
     assert!(rows.iter().all(|r| r.len() == 37));
     assert!(

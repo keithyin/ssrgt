@@ -569,9 +569,7 @@ pub fn refine_boundary_from_observations(
         for modes in per_tl.values() {
             let Some((&(dl, dr), _)) = modes.iter().max_by(|a, b| {
                 a.1.cmp(b.1)
-                    .then_with(|| {
-                        (b.0 .0.abs() + b.0 .1.abs()).cmp(&(a.0 .0.abs() + a.0 .1.abs()))
-                    })
+                    .then_with(|| (b.0 .0.abs() + b.0 .1.abs()).cmp(&(a.0 .0.abs() + a.0 .1.abs())))
                     .then_with(|| b.0 .0.cmp(&a.0 .0))
                     .then_with(|| b.0 .1.cmp(&a.0 .1))
             }) else {

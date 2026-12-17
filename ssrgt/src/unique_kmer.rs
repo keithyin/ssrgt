@@ -284,11 +284,7 @@ mod tests {
 
     #[test]
     fn suffix_automaton_matches_bruteforce_occurrences() {
-        let seqs = [
-            "ACACACACACGTACGTACAC",
-            "AAAAAAAAAAA",
-            "ATCGATCGATCGATCG",
-        ];
+        let seqs = ["ACACACACACGTACGTACAC", "AAAAAAAAAAA", "ATCGATCGATCGATCG"];
         for seq in seqs {
             let sam = SuffixAutomaton::new(seq);
             for k in 1..=seq.len().min(8) {

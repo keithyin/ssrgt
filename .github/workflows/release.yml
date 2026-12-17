@@ -1,0 +1,207 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # 失败后不需要删 tag 重打：到 Actions 页面选中该 tag 手动重跑即可。
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 同一 tag 的发布串行执行，不互相取消，避免并发写同一个 Release。
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: ssrgt
+
+jobs:
+  # 直接复用 ci.yml，tag 发布前必须先通过同一套构建/测试/lint。
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  verify:
+    name: Verify tag matches Cargo.toml version
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # verify 只读 Cargo.toml，不需要进入 ssrgt 目录
+      - name: Must be triggered on a version tag
+        working-directory: .
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) ;;
+            *)
+              echo "::error::请在 Actions 页面选择 v* tag 作为 ref 运行（当前为 $GITHUB_REF）"
+              exit 1
+              ;;
+          esac
+
+      - name: Tag must match Cargo.toml version
+        working-directory: .
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(grep -m1 '^version' ssrgt/Cargo.toml | cut -d'"' -f2)"
+          echo "tag=$tag version=$version"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}"
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: [ci, verify]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive: tar.gz
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive: tar.gz
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            archive: tar.gz
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install musl cross tools
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        working-directory: .
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Install cross toolchain (Linux ARM64)
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+
+      - name: Cache cargo registry & build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ssrgt
+          key: ${{ matrix.target }}
+
+      - name: Run tests
+        run: cargo test --locked --release
+
+      - name: Build release binary
+        run: cargo build --locked --release --target ${{ matrix.target }}
+
+      - name: Package (unix)
+        if: matrix.archive == 'tar.gz'
+        working-directory: .
+        run: |
+          tar -C ssrgt/target/${{ matrix.target }}/release -czf ssrgt-${{ matrix.target }}.tar.gz ssrgt
+          shasum -a 256 ssrgt-${{ matrix.target }}.tar.gz > ssrgt-${{ matrix.target }}.tar.gz.sha256
+
+      - name: Package (windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        working-directory: .
+        run: |
+          Compress-Archive -Path ssrgt/target/${{ matrix.target }}/release/ssrgt.exe -DestinationPath ssrgt-${{ matrix.target }}.zip
+          (Get-FileHash ssrgt-${{ matrix.target }}.zip -Algorithm SHA256).Hash.ToLower() | Out-File ssrgt-${{ matrix.target }}.zip.sha256
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ssrgt-${{ matrix.target }}
+          path: |
+            ssrgt-${{ matrix.target }}.tar.gz*
+            ssrgt-${{ matrix.target }}.zip*
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          # 显式指定 tag，重跑时会更新已有 Release 而不是新建
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*
+
+  crates-io:
+    name: Publish to crates.io
+    needs: release
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo registry & build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ssrgt
+
+      - name: Check whether this version is already on crates.io
+        id: check
+        working-directory: .
+        run: |
+          crate="$(grep -m1 '^name' ssrgt/Cargo.toml | cut -d'"' -f2)"
+          version="$(grep -m1 '^version' ssrgt/Cargo.toml | cut -d'"' -f2)"
+          code="$(curl -s -o /dev/null -w '%{http_code}' -A 'ssrgt-release-workflow' \
+            "https://crates.io/api/v1/crates/${crate}/${version}")"
+          echo "crates.io ${crate}@${version} -> HTTP ${code}"
+          if [ "$code" = "200" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::${crate} ${version} 已发布过，跳过 cargo publish"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dry run
+        if: steps.check.outputs.published == 'false'
+        run: cargo publish --locked --dry-run
+
+      - name: Publish
+        if: steps.check.outputs.published == 'false'
+        run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

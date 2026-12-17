@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use rayon::prelude::*;
 
-use crate::amplicut_stage::{self, locus_fastq};
 use crate::allele_catalog::{self, CatalogConfig, CatalogDiagnostics};
+use crate::amplicut_stage::{self, locus_fastq};
 use crate::cli::{CatalogGate, Cli, FlankDiscovery};
 use crate::flank;
 use crate::genotype::{self, GenotypeOpts};
@@ -120,7 +120,11 @@ pub fn run(cli: &Cli) -> Result<()> {
         ..CatalogConfig::default()
     };
 
-    let results: Vec<(LocusMeasurement, Vec<flank::FlankRow>, Option<CatalogDiagnostics>)> = tasks
+    let results: Vec<(
+        LocusMeasurement,
+        Vec<flank::FlankRow>,
+        Option<CatalogDiagnostics>,
+    )> = tasks
         .par_iter()
         .map(|task| match cli.flank_discovery {
             FlankDiscovery::TemplateSsr => {
@@ -354,7 +358,9 @@ fn measure_task_template_ssr(
     rec.barcode = task.barcode.clone();
     rec.primer = task.primer.clone();
     let rows = match template.as_deref() {
-        Some(tmpl) => flank::template_ssr_flanks_from_measurement(&task.barcode, &task.primer, tmpl, &rec),
+        Some(tmpl) => {
+            flank::template_ssr_flanks_from_measurement(&task.barcode, &task.primer, tmpl, &rec)
+        }
         None => Vec::new(),
     };
     Ok((rec, rows))
@@ -377,12 +383,22 @@ fn measure_task_prod_catalog_v1(
     catalog_cfg: &CatalogConfig,
     gate: CatalogGate,
     branch_flanks: bool,
-) -> Result<(LocusMeasurement, Vec<flank::FlankRow>, Option<CatalogDiagnostics>)> {
+) -> Result<(
+    LocusMeasurement,
+    Vec<flank::FlankRow>,
+    Option<CatalogDiagnostics>,
+)> {
     let ctx = || format!("locus barcode={} primer={}", task.barcode, task.primer);
     let seqs = inputs::read_fastq_seqs(&task.path).with_context(ctx)?;
     let pair = primer_pairs.and_then(|m| m.get(&task.primer));
-    let result =
-        allele_catalog::discover_prod_catalog_v1(&seqs, &task.barcode, &task.primer, pair, catalog_cfg, branch_flanks);
+    let result = allele_catalog::discover_prod_catalog_v1(
+        &seqs,
+        &task.barcode,
+        &task.primer,
+        pair,
+        catalog_cfg,
+        branch_flanks,
+    );
     let allele_catalog::CatalogAmpliconResult {
         measurement,
         flanks,
@@ -407,17 +423,20 @@ fn measure_task_prod_catalog_v1(
             Ok((measurement, flanks, Some(diag)))
         }
         CatalogGate::Shadow => {
-            let (meas_b, flanks_b) =
-                flank::discover_cluster_consensus(&seqs, &task.barcode, &task.primer, measure_params)
-                    .with_context(ctx)?;
+            let (meas_b, flanks_b) = flank::discover_cluster_consensus(
+                &seqs,
+                &task.barcode,
+                &task.primer,
+                measure_params,
+            )
+            .with_context(ctx)?;
             diag.chosen = "cluster_consensus".to_string();
             diag.gate_reason = "shadow".to_string();
             Ok((meas_b, flanks_b, Some(diag)))
         }
         CatalogGate::Hybrid => {
             let _ = (min_lcs_len, min_lcp_len);
-            let structural_defect =
-                n_loci >= 3 && (any_low_public_flank || any_boundary_specific);
+            let structural_defect = n_loci >= 3 && (any_low_public_flank || any_boundary_specific);
             let threshold_met = structural_defect && !any_compound_instability;
             let reason = if n_loci < 3 {
                 "n_loci_lt_3"
@@ -435,9 +454,13 @@ fn measure_task_prod_catalog_v1(
                 diag.gate_reason = reason.to_string();
                 Ok((measurement, flanks, Some(diag)))
             } else {
-                let (meas_b, flanks_b) =
-                    flank::discover_cluster_consensus(&seqs, &task.barcode, &task.primer, measure_params)
-                        .with_context(ctx)?;
+                let (meas_b, flanks_b) = flank::discover_cluster_consensus(
+                    &seqs,
+                    &task.barcode,
+                    &task.primer,
+                    measure_params,
+                )
+                .with_context(ctx)?;
                 diag.chosen = "cluster_consensus".to_string();
                 diag.gate_reason = if threshold_met {
                     "catalog_empty".to_string()

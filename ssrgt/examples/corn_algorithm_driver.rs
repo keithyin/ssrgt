@@ -13,13 +13,13 @@ use std::path::PathBuf;
 use anyhow::{bail, Context, Result};
 use rayon::prelude::*;
 
-use ssr_region_ml_rs::amplicut_stage::locus_fastq;
-use ssr_region_ml_rs::flank::{self, FlankRow};
-use ssr_region_ml_rs::genotype::{self, GenotypeOpts};
-use ssr_region_ml_rs::inputs;
-use ssr_region_ml_rs::kernel::GenericBank;
-use ssr_region_ml_rs::measure::MeasureParams;
-use ssr_region_ml_rs::model::LocusMeasurement;
+use ssrgt::amplicut_stage::locus_fastq;
+use ssrgt::flank::{self, FlankRow};
+use ssrgt::genotype::{self, GenotypeOpts};
+use ssrgt::inputs;
+use ssrgt::kernel::GenericBank;
+use ssrgt::measure::MeasureParams;
+use ssrgt::model::LocusMeasurement;
 
 struct Args {
     amp_dir: PathBuf,

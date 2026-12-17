@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ssr_region_ml_rs::cli::{Cli, FlankDiscovery};
-use ssr_region_ml_rs::pipeline;
+use ssrgt::cli::{Cli, FlankDiscovery};
+use ssrgt::pipeline;
 
 const F1: &str = "GCTAGTCATGCCAGTCAGTTAC";
 const R1: &str = "CAGTACGTCAGTTGCAATGCC";
@@ -127,11 +127,11 @@ fn make_cli(primers: PathBuf, out_dir: PathBuf, input_dir: PathBuf, enabled: boo
         force: false,
         diagnostics: None,
         flank_discovery: FlankDiscovery::TemplateSsr,
-        catalog_measure_mode: ssr_region_ml_rs::cli::CatalogMeasureMode::Tract,
-        catalog_gate: ssr_region_ml_rs::cli::CatalogGate::Shadow,
+        catalog_measure_mode: ssrgt::cli::CatalogMeasureMode::Tract,
+        catalog_gate: ssrgt::cli::CatalogGate::Shadow,
         catalog_branch_flanks: false,
         catalog_diagnostics: None,
-        catalog_primer_mode: ssr_region_ml_rs::cli::PrimerMode::Auto,
+        catalog_primer_mode: ssrgt::cli::PrimerMode::Auto,
         repeat_normalize: true,
         modal_guard: true,
         modal_margin_per_read: 0.05,

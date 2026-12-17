@@ -1,4 +1,4 @@
-# ssr_region_ml_rs
+# ssrgt
 
 Pure-Rust migration of `pipeline/ssr_region_ml`: SSR-region panel-kernel
 genotyping from demultiplexed per-barcode FASTQ files and a primer table.
@@ -6,18 +6,25 @@ genotyping from demultiplexed per-barcode FASTQ files and a primer table.
 The Python package under `pipeline/ssr_region_ml` remains unchanged as the
 behavioral reference and test baseline.
 
+## Documentation
+
+- [docs/input_output.md](docs/input_output.md): detailed input/output formats,
+  CLI arguments, output directory layout and field schemas.
+- [docs/analysis_logic.html](docs/analysis_logic.html): analysis algorithm
+  walkthrough.
+
 ## Usage
 
 ```bash
-ssr_region_ml_rs -p primers.csv -o out_dir barcode1.fastq barcode2.fastq
-ssr_region_ml_rs -p primers.csv -o out_dir /path/to/demuxed_dir
-ssr_region_ml_rs -p primers.csv -o existing_nonempty_dir --force input.fastq
-ssr_region_ml_rs -p primers.csv -o out_dir --diagnostics diag.jsonl input.fastq
-ssr_region_ml_rs -p primers.csv -o out_dir --flank-discovery cluster_consensus input.fastq
-ssr_region_ml_rs -p primers.csv -o out_dir --repeat-normalize false input.fastq
-ssr_region_ml_rs -p primers.csv -o out_dir --modal-guard false input.fastq
-ssr_region_ml_rs -p primers.csv -o out_dir --primer-cluster-filter true input.fastq
-ssr_region_ml_rs -p primers.csv -o out_dir --het-refine true input.fastq
+ssrgt -p primers.csv -o out_dir barcode1.fastq barcode2.fastq
+ssrgt -p primers.csv -o out_dir /path/to/demuxed_dir
+ssrgt -p primers.csv -o existing_nonempty_dir --force input.fastq
+ssrgt -p primers.csv -o out_dir --diagnostics diag.jsonl input.fastq
+ssrgt -p primers.csv -o out_dir --flank-discovery cluster_consensus input.fastq
+ssrgt -p primers.csv -o out_dir --repeat-normalize false input.fastq
+ssrgt -p primers.csv -o out_dir --modal-guard false input.fastq
+ssrgt -p primers.csv -o out_dir --primer-cluster-filter true input.fastq
+ssrgt -p primers.csv -o out_dir --het-refine true input.fastq
 ```
 
 - `-p/--primers`: wide (`forward_name,forward_seq,reverse_name,reverse_seq`) or

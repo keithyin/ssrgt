@@ -735,7 +735,11 @@ struct RawHit {
     motif_norm: String,
 }
 
-pub(crate) fn parse_regions_from_hits(hits: &[SsrHit], min_ssr_len: usize, merge_gap: usize) -> Vec<Reg> {
+pub(crate) fn parse_regions_from_hits(
+    hits: &[SsrHit],
+    min_ssr_len: usize,
+    merge_gap: usize,
+) -> Vec<Reg> {
     let mut raw: Vec<RawHit> = hits
         .iter()
         .filter(|h| h.reps * h.unit >= min_ssr_len)
