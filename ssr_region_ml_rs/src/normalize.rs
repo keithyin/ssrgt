@@ -221,19 +221,22 @@ pub fn template_region_purity(
     best as f64 / slice.len() as f64
 }
 
-/// Normalize the measured SSR region length for one read.
+/// Find the canonical repeat tract overlapping the measured interval `[l, r)`.
 ///
-/// Returns `Some(normalized_length)` when a confident canonical repeat tract
-/// is found around `[l, r)`, or `None` to signal fallback to the original
-/// anchor-based length.  `read` is ASCII sequence bytes.
-pub fn normalize_read_len(
+/// Returns `Some((tract_start, tract_end))` where the tract is floored to
+/// complete motif units (trimming any partial unit at the right end).  The
+/// scan/merge/selection is identical to [`normalize_read_len`] but without the
+/// minimum-adjustment guard, so callers can use the tract endpoints to refine
+/// flank boundaries even when the raw length is already close to the motif
+/// grid.
+pub fn find_canonical_tract(
     read: &[u8],
     l: i64,
     r: i64,
     motifs: &str,
     unit: usize,
     cfg: &NormalizeConfig,
-) -> Option<i32> {
+) -> Option<(usize, usize)> {
     if l < 0 || r < 0 || l > r || (r as usize) > read.len() {
         return None;
     }
@@ -385,7 +388,27 @@ pub fn normalize_read_len(
     {
         return None;
     }
-    let diff = best.norm.abs_diff(orig);
+    Some((best.a, best.a + best.norm))
+}
+
+/// Normalize the measured SSR region length for one read.
+///
+/// Returns `Some(normalized_length)` when a confident canonical repeat tract
+/// is found around `[l, r)`, or `None` to signal fallback to the original
+/// anchor-based length.  `read` is ASCII sequence bytes.
+pub fn normalize_read_len(
+    read: &[u8],
+    l: i64,
+    r: i64,
+    motifs: &str,
+    unit: usize,
+    cfg: &NormalizeConfig,
+) -> Option<i32> {
+    let (tract_start, tract_end) = find_canonical_tract(read, l, r, motifs, unit, cfg)?;
+    let orig = (r - l) as usize;
+    let norm = tract_end - tract_start;
+    let u = single_motif_class(motifs, unit)?.len();
+    let diff = norm.abs_diff(orig);
     let min_adjust = (cfg.min_adjust_units as u128).saturating_mul(u as u128);
     if (diff as u128) < min_adjust {
         return None;
@@ -393,7 +416,7 @@ pub fn normalize_read_len(
     if cfg.max_adjust < 0 || diff > cfg.max_adjust as usize {
         return None;
     }
-    i32::try_from(best.norm).ok()
+    i32::try_from(norm).ok()
 }
 
 // Keep SsrHit import referenced if this module is used standalone in tests.
