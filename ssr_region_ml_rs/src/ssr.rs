@@ -5,7 +5,7 @@ use hp_tr_finder::api::{FinderSpec, KmerFinder, TrFinder};
 
 use crate::model::SsrHit;
 
-pub const UNIT_AND_REPEATS: &str = "2-3,3-3,4-3,5-3,6-3";
+pub const UNIT_AND_REPEATS: &str = "2-2,3-2,4-2,5-2,6-2";
 
 /// Parses an hp_tr_finder pattern of the form `(MOTIF)N`.
 fn parse_pattern(pattern: &str) -> Result<(String, usize)> {
@@ -294,10 +294,10 @@ fn dedup_nested_v09(hits: Vec<V09Hit>) -> Vec<V09Hit> {
         .collect()
 }
 
-/// hp_tr_finder 0.9-equivalent unit hit finder for `2-3,3-3,4-3,5-3,6-3`
+/// hp_tr_finder 0.9-equivalent unit hit finder for `2-2,3-2,4-2,5-2,6-2`
 /// with rotation + nested dedup and 0-based half-open coordinates.
 pub fn find_ssr_hits_v09(template: &str) -> Result<Vec<SsrHit>> {
-    let units: [(u8, u8); 5] = [(2, 3), (3, 3), (4, 3), (5, 3), (6, 3)];
+    let units: [(u8, u8); 5] = [(2, 2), (3, 2), (4, 2), (5, 2), (6, 2)];
     let raw = unit_hits_v09(template, &units);
     let rot = dedup_rotation_v09(raw);
     let nested = dedup_nested_v09(rot);
