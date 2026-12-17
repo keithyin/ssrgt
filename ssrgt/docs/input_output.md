@@ -40,7 +40,7 @@ ssrgt -p primers.csv -o out_dir [OPTIONS] INPUT...
 
 | 参数 | 说明 |
 |---|---|
-| `-p, --primers <FILE>` | 引物表文件（宽表或长表，见 2.2）。 |
+| `-p, --primers <FILE>` | 引物表文件（规范 3 列格式，见 2.2）。 |
 | `-o, --out_dir <DIR>` | 输出目录。不存在时自动创建；已存在时必须为空，除非同时指定 `--force`。若路径存在但不是目录则报错。 |
 | `INPUT...` | 一个或多个 barcode FASTQ 文件或目录（见 2.3），至少一个。 |
 
@@ -90,24 +90,17 @@ ssrgt -p primers.csv -o out_dir [OPTIONS] INPUT...
 
 ### 2.2 引物表（`-p/--primers`）
 
-引物表由 `amplicut::load_primers` 解析，自动识别以下格式：
+引物表由 `amplicut::load_primers` 解析，使用规范 3 列（canonical）格式：
 
-1. **宽表（wide，5 列）**：
-   ```
-   Forward,ForwardSeq,,Reverse,ReverseSeq
-   PG01F,ACGTACGTACGTACGTACGT,,PG01R,TTGCAAGCTTGCAAGCTTGC
-   ```
-   - 第 1 列正向引物名必须以 `F`/`f` 结尾，第 4 列反向引物名必须以 `R`/`r` 结尾，第 2/5 列分别为正向/反向引物序列。
-   - 输出使用的规范 primer 名是去掉正向名末尾 `F`/`f` 后的名称（上例为 `PG01`）。
-   - 非宽表格式的行（如空行）会被跳过并告警。
+```
+name,forward,reverse
+PG01,ACGTACGTACGTACGTACGT,TTGCAAGCTTGCAAGCTTGC
+```
 
-2. **长表/规范 3 列（canonical）**：
-   ```
-   name,forward,reverse
-   PG01,ACGTACGTACGTACGTACGT,TTGCAAGCTTGCAAGCTTGC
-   ```
-   - 无表头或有表头都可；有表头且列名可映射时也接受。
-   - 表头别名包括：名称列 `primerid/id/name/primername/primer/引物名称/引物编号/名称`；正向列 `forward/forwardprimer/fwd/f/正向引物/正向`；反向列 `reverse/reverseprimer/rev/r/反向引物/反向`（匹配时忽略大小写和非字母数字字符，并支持前缀匹配）。
+- 三列依次为：引物名、正向引物序列、反向引物序列；也可用制表符、分号或空白分隔。
+- **方向约定**：`forward` 与 `reverse` 两列的序列均按 **5' → 3'** 方向书写（即引物合成时的标准写法）。程序内部会自行取反向引物的反向互补序列用于匹配 read 右端，无需在表中预先写成 3' → 5' 或反向互补形式。
+- 无表头或有表头都可；有表头且列名可映射时也接受。
+- 表头别名包括：名称列 `primerid/id/name/primername/primer/引物名称/引物编号/名称`；正向列 `forward/forwardprimer/fwd/f/正向引物/正向`；反向列 `reverse/reverseprimer/rev/r/反向引物/反向`（匹配时忽略大小写和非字母数字字符，并支持前缀匹配）。
 
 通用规则：
 
@@ -277,7 +270,7 @@ sample	primer	genotype	zygosity	coordinate	n_reads	n_regions	template_len	phase_
 | 列 | 类型/取值 | 含义 |
 |---|---|---|
 | `sample` | 字符串 | barcode（来自输入 FASTQ 文件名 stem）。 |
-| `primer` | 字符串 | 规范 primer 名（宽表已去掉正向名末尾 `F`/`f`）。 |
+| `primer` | 字符串 | 引物表中的规范 primer 名。 |
 | `genotype` | 字符串 | 最终基因型，长度单位为 **bp**（不是拷贝数）：纯合为单个数字（如 `90`）；杂合为升序的 `a/b`（如 `84/90`）；无判定为 `.`。 |
 | `zygosity` | `hom` / `het` / `no_call` | 合子性。 |
 | `coordinate` | 固定 `ssr_region` | 兼容原 Python 流程的固定坐标列。 |
