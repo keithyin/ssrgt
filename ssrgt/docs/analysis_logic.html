@@ -177,7 +177,7 @@
     <span class="badge"><b>依赖</b> amplicut 0.5 / hp_tr_finder 0.12 / rsedlib 0.2</span>
     <span class="badge"><b>主入口</b> <code>src/pipeline.rs</code></span>
     <span class="badge"><b>行为基线</b> Python <code>pipeline/ssr_region_ml</code></span>
-    <span class="badge"><b>当前默认</b> repeat-normalize=on · modal-guard=on · het-refine=off</span>
+    <span class="badge"><b>当前默认</b> prod_catalog_v1 · catalog-gate=hybrid · het-refine=on · primer-cluster=on · repeat-normalize=on · modal-guard=on</span>
     <span class="badge"><b>参考文档</b> 当前源码 + README.md（以源码为准）</span>
   </div>
 </header>
@@ -185,7 +185,7 @@
 <!-- ============================================================ -->
 <section id="overview">
   <h2 class="sec"><span class="no">0</span>一页总览</h2>
-  <p>整个程序以 <code>(barcode, primer)</code> 为一个 <b>locus</b>（扩增子位点）的处理单元。默认每个位点独立完成“从原始 reads 到基因型”的全过程，不跨位点共享测量信息；编译期嵌入的参考面板误差核（只读）是全局共享的。例外是可选 <code>--primer-cluster-filter true</code> 阶段：它会在单次 run 内计算跨样本的旁系/等位特征用于 reads 路由，但路由后的 SSR 测量与分型仍按 locus 独立进行。</p>
+  <p>整个程序以 <code>(barcode, primer)</code> 为一个 <b>locus</b>（扩增子位点）的处理单元。默认每个位点独立完成“从原始 reads 到基因型”的全过程，不跨位点共享测量信息；编译期嵌入的参考面板误差核（只读）是全局共享的。例外是默认开启的 <code>--primer-cluster-filter true</code> 阶段：它会在单次 run 内计算跨样本的旁系/等位特征用于 reads 路由，但路由后的 SSR 测量与分型仍按 locus 独立进行。</p>
 
   <div class="grid2">
     <div class="mini">
@@ -198,9 +198,9 @@
     </div>
     <div class="mini">
       <div class="h">三套侧翼/测量通路</div>
-      <p><span class="pill blue">template_ssr（默认，别名 mode）</span> 先选确定性模板 → 模板上找 SSR → 据模板构建锚点 → 测量（含边界细化/归一化）→ 分型。</p>
+      <p><span class="pill blue">template_ssr（别名 mode）</span> 先选确定性模板 → 模板上找 SSR → 据模板构建锚点 → 测量（含边界细化/归一化）→ 分型。</p>
       <p><span class="pill purple">cluster_consensus（别名 prod_v4t_d7）</span> 不依赖单一模板：按长度精确聚类 reads → 簇内多数共识序列 → 每簇找 SSR（v09 兼容查找器）→ 全局比对映射到参考簇坐标 → 星型合并成 locus → 读段级校验 → 用校验后的 flank 再测量与分型，输出完整 37 列 <code>flanks.tsv</code>。</p>
-      <p><span class="pill green">prod_catalog_v1</span> 基于引物末端裁剪后的全扩增子等位基因目录测量；CLI 默认 <code>--catalog-gate shadow</code>（只写 catalog 诊断，实际测量仍用 cluster_consensus），<code>off</code> 始终用 catalog，<code>hybrid</code> 按结构缺陷条件切换。</p>
+      <p><span class="pill green">prod_catalog_v1（默认）</span> 基于引物末端裁剪后的全扩增子等位基因目录测量；CLI 默认 <code>--catalog-gate hybrid</code>（按结构缺陷条件在 catalog 与 cluster_consensus 之间切换），<code>off</code> 始终用 catalog，<code>shadow</code> 只写 catalog 诊断、实际测量仍用 cluster_consensus。</p>
       <p>无论哪条通路，最终都调用同一个 <code>genotype_locus</code>，产出相同格式的 <code>calls.tsv</code>。</p>
     </div>
   </div>
@@ -380,7 +380,7 @@ ELSE:  <span class="c"># 没有 SSR 区域</span>
   输出 "NO_SSR(whole):{alleles}/{zygosity}"，phase_support = 0</code></pre>
 
   <h3 id="core-decision">D. 判定规则与反例（为什么不是“看主峰加一个小峰”就判 het）</h3>
-  <p>杂合判定是 <b>五个条件同时成立</b>，并且对“相邻等位基因”切换更严格的参数。默认 <code>--het-refine false</code> 时相邻阈值如下表；开启 <code>--het-refine true</code> 后的两处放宽/收紧见本节后文。下表把每个条件、失败原因和数值反例列在一起（反例中数值为便于说明而构造，规则与源码一致）：</p>
+  <p>杂合判定是 <b>五个条件同时成立</b>，并且对“相邻等位基因”切换更严格的参数。关闭 <code>--het-refine false</code> 时相邻阈值如下表；开启 <code>--het-refine true</code>（CLI 默认）后的两处放宽/收紧见本节后文。下表把每个条件、失败原因和数值反例列在一起（反例中数值为便于说明而构造，规则与源码一致）：</p>
   <table>
     <thead><tr><th>条件</th><th>非相邻<br>（|a−b| &gt; unit）</th><th>相邻<br>（|a−b| ≤ unit）</th><th>不满足时</th><th>作用/反例</th></tr></thead>
     <tbody>
@@ -393,7 +393,7 @@ ELSE:  <span class="c"># 没有 SSR 区域</span>
       <tr>
         <td><b>次要比例</b></td>
         <td><code>minor_frac ≥ 0.15</code></td>
-        <td><code>minor_frac ≥ 0.40</code>（默认）<br>或 <code>0.25</code>（<code>--het-refine true</code> 且 diff==unit 且次等位更长）</td>
+        <td><code>minor_frac ≥ 0.40</code>（<code>--het-refine false</code>）<br>或 <code>0.25</code>（<code>--het-refine true</code> 且 diff==unit 且次等位更长；CLI 默认开启）</td>
         <td>hom</td>
         <td><code>minor_frac = min(w, 1−w)</code>，w 为最终杂合对第一等位基因权重。例：n=200，LR=45，minor_frac=0.10 → hom（即使统计显著，小峰也可能是噪声）。相邻例：LR=80，minor_frac=0.30 → 默认 hom（相邻阈值 0.40）；若 <code>--het-refine true</code>、diff 恰等于 unit 且次等位更长，则阈值降为 0.25 → 可判 het。</td>
       </tr>
@@ -412,7 +412,7 @@ ELSE:  <span class="c"># 没有 SSR 区域</span>
       <tr>
         <td><b>每 read 平均似然差</b></td>
         <td><code>dlln = LR/(2n) ≥ 0.50</code></td>
-        <td><code>dlln ≥ 0.40</code>（默认；<code>--het-refine true</code> 时 0.39）</td>
+        <td><code>dlln ≥ 0.40</code>（<code>--het-refine false</code>；默认开启 <code>--het-refine true</code> 时 0.39）</td>
         <td>hom</td>
         <td>避免大样本下极小但“显著”的差异。例：n=500，LR=40 ≥30，但 dlln=40/1000=0.04 &lt;0.50 → hom。要同时通过 LR 和 dlln，深测序时需要的 LR 会随 n 上升（非相邻约需 LR ≥ max(30, n)，相邻默认约需 LR ≥ 0.8n）。</td>
       </tr>
@@ -434,10 +434,10 @@ ELSE:  <span class="c"># 没有 SSR 区域</span>
     </ul>
   </div>
   <div class="callout warn">
-    <div class="t">het 分支的 modal refinement（默认关闭，<code>--het-refine true</code> 启用）</div>
+    <div class="t">het 分支的 modal refinement（默认开启；<code>--het-refine true</code> 启用，<code>false</code> 关闭）</div>
     <ul>
       <li><b>het_mode_guard</b>（<code>het_mode_margin_per_read=0.10</code>）：对最佳杂合对的每个选中 allele <code>x</code>（若 <code>x</code> 在候选支持度 map 中），在距离 <code>≤ unit</code> 的候选里找支持度更高的 <code>m &gt; x</code>（排除配对中的另一个 allele；支持度平局取更近距离），最多迭代 3 轮，把 allele 向上“吸附”到支持度众数。若发生改变，用排序后的新对 <code>[na, nb]</code> 重算 kernel 矩阵与 EM，仅当 <code>(旧 LL_het - 新 LL_het)/n ≤ 0.10</code> 时接受新对、新 <code>wb</code> 与对应 <code>log_p</code>（<code>snapped_pair</code>），随后再进入判定与 <code>resp</code> 计算。</li>
-      <li><b>相邻次等位更长时放宽 minor 比例</b>：当 <code>diff == unit</code> 且 <code>wb &gt; 0.5</code>（<code>wb</code> 是较短等位基因的权重，>0.5 表示较短者为 major → 次等位更长，不可能是 major 的 PCR 滑移）时，<code>adj_req</code> 使用 <code>adj_minor_longer</code>：CLI <code>--het-refine true</code> 时为 0.25，默认 0.40；<code>diff &lt; unit</code> 的相邻对仍用 <code>adj_minor=0.40</code>。</li>
+      <li><b>相邻次等位更长时放宽 minor 比例</b>：当 <code>diff == unit</code> 且 <code>wb &gt; 0.5</code>（<code>wb</code> 是较短等位基因的权重，>0.5 表示较短者为 major → 次等位更长，不可能是 major 的 PCR 滑移）时，<code>adj_req</code> 使用 <code>adj_minor_longer</code>：CLI <code>--het-refine true</code>（默认）时为 0.25，<code>false</code> 时 0.40；<code>diff &lt; unit</code> 的相邻对仍用 <code>adj_minor=0.40</code>。</li>
       <li><code>--het-refine true</code> 同时把 <code>dlln_adj</code> 从 0.40 调为 0.39；<code>GenotypeOpts</code> 默认关闭该功能（<code>het_mode_guard=false</code>、<code>adj_minor_longer=0.40</code>、<code>dlln_adj=0.40</code>）。</li>
       <li>pipeline 中这些选项通过同一个 <code>GenotypeOpts</code> 传给所有 flank-discovery 策略，代码层面不做策略区分。</li>
     </ul>
@@ -596,17 +596,17 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
       <tr><td><code>-o, --out_dir &lt;DIR&gt;</code></td><td>必填</td><td>输出目录；不存在则创建；存在且非空时必须同时指定 <code>--force</code>。</td></tr>
       <tr><td><code>--force</code></td><td>false</td><td>允许写入非空目录。主输出目录下只删除本流程拥有的 <code>&lt;out&gt;/amplicut</code>、<code>&lt;out&gt;/calls.tsv</code>、<code>&lt;out&gt;/flanks.tsv</code>，其他文件保留。启用 primer-cluster 时，其输出目录也按同样的非空/<code>--force</code> 语义处理，并只清理该阶段拥有的 <code>primer_clusters.tsv</code>、<code>primer_consensus.fasta</code>、<code>primer_cluster_qc.json</code>、<code>filtered/</code>、<code>offtarget/</code>、<code>review/</code>。</td></tr>
       <tr><td><code>--diagnostics &lt;FILE&gt;</code></td><td>可选</td><td>逐 locus 写出 JSON Lines 诊断（<code>raw_len_counts</code>、各区域 <code>counts_adj/ext/raw/counts</code>、<code>vec_counts</code>）。</td></tr>
-      <tr><td><code>--flank-discovery &lt;MODE&gt;</code></td><td>默认 <code>template_ssr</code></td><td>侧翼发现/测量策略：<code>template_ssr</code>（别名 <code>mode</code>）、<code>cluster_consensus</code>（别名 <code>prod_v4t_d7</code>）、<code>prod_catalog_v1</code>。三者最终都写 <code>calls.tsv</code> 与 <code>flanks.tsv</code>。</td></tr>
+      <tr><td><code>--flank-discovery &lt;MODE&gt;</code></td><td>默认 <code>prod_catalog_v1</code></td><td>侧翼发现/测量策略：<code>template_ssr</code>（别名 <code>mode</code>）、<code>cluster_consensus</code>（别名 <code>prod_v4t_d7</code>）、<code>prod_catalog_v1</code>。三者最终都写 <code>calls.tsv</code> 与 <code>flanks.tsv</code>。</td></tr>
       <tr><td><code>--repeat-normalize &lt;BOOL&gt;</code></td><td>默认 <b>true</b></td><td>启用 stage-2 读段级 SSR 重复边界归一化及读段反馈边界细化，适用于 template_ssr 与 cluster_consensus；设为 <code>false</code> 恢复纯 stage-1 锚定计数。</td></tr>
       <tr><td><code>--modal-guard &lt;BOOL&gt;</code></td><td>默认 <b>true</b></td><td>hom 区域众数回退保护（仅影响 hom 分支；het 判定/等位基因对不变）。</td></tr>
       <tr><td><code>--modal-margin-per-read &lt;F64&gt;</code></td><td>默认 0.05</td><td>modal guard 的每 read ML 似然差阈值（nats/read），须为有限非负数。</td></tr>
-      <tr><td><code>--het-refine &lt;BOOL&gt;</code></td><td>默认 false</td><td>het 等位基因对 modal refinement：启用 <code>het_mode_guard</code>（margin 0.10），把 <code>adj_minor_longer</code> 设为 0.25、<code>dlln_adj</code> 设为 0.39；默认关闭时分别为 0.40/0.40。</td></tr>
-      <tr><td><code>--primer-cluster-filter &lt;BOOL&gt;</code></td><td>默认 false</td><td>在 amplicut 与 SSR 测量之间插入引物错配簇共识识别与旁系/脱靶路由；测量改读 <code>&lt;out&gt;/primer_cluster/filtered/</code>。</td></tr>
+      <tr><td><code>--het-refine &lt;BOOL&gt;</code></td><td>默认 true</td><td>het 等位基因对 modal refinement：启用 <code>het_mode_guard</code>（margin 0.10），把 <code>adj_minor_longer</code> 设为 0.25、<code>dlln_adj</code> 设为 0.39；<code>false</code> 时分别为 0.40/0.40。</td></tr>
+      <tr><td><code>--primer-cluster-filter &lt;BOOL&gt;</code></td><td>默认 true</td><td>在 amplicut 与 SSR 测量之间插入引物错配簇共识识别与旁系/脱靶路由；测量改读 <code>&lt;out&gt;/primer_cluster/filtered/</code>（<code>false</code> 关闭）。</td></tr>
       <tr><td><code>--primer-cluster-min-reads</code> / <code>--primer-cluster-consensus-frac</code> / <code>--primer-cluster-signature-frac</code></td><td>10 / 0.80 / 0.80</td><td>错配簇最小 reads、共识比例、同签名比例门槛（min-reads ≥1，两个 frac 在 [0,1]）。</td></tr>
       <tr><td><code>--primer-cluster-paralog-identity</code> / <code>--primer-cluster-allele-identity</code> / <code>--primer-cluster-cross-sample-presence</code></td><td>0.90 / 0.95 / 0.80</td><td>旁系/脱靶、候选等位基因、跨样本存在比例阈值（均在 [0,1]）。</td></tr>
       <tr><td><code>--primer-cluster-output-dir &lt;DIR&gt;</code> / <code>--primer-cluster-review-in-genotyping &lt;BOOL&gt;</code> / <code>--run-id &lt;ID&gt;</code></td><td>默认 <code>&lt;out&gt;/primer_cluster</code> / false / 由 out_dir basename 去掉前缀 <code>run_</code></td><td>primer-cluster 输出目录、是否把 REVIEW 簇保留进主分型、输出中的 run 标签。</td></tr>
       <tr><td><code>--catalog-measure-mode &lt;MODE&gt;</code></td><td>默认 <code>tract</code>（仅 prod_catalog_v1）</td><td>取值 <code>cigar</code>（别名 <code>cigar_diff</code>）、<code>cigar_norm</code>、<code>tract</code>、<code>allele_tmpl_tract</code>（别名 <code>allele_tmpl</code>）。</td></tr>
-      <tr><td><code>--catalog-gate &lt;MODE&gt;</code></td><td>默认 <code>shadow</code>（仅 prod_catalog_v1）</td><td><code>off</code>：始终用 catalog 测量/flanks；<code>hybrid</code>：仅当 <code>n_loci ≥ 3</code> 且（<code>low_public_flank</code> 或 <code>boundary_allele_specific</code>）且无 <code>compound_instability</code> 且 catalog 区域非空时用 catalog，否则用 cluster_consensus；<code>shadow</code>：只用 catalog 生成诊断，测量/flanks 仍用 cluster_consensus。</td></tr>
+      <tr><td><code>--catalog-gate &lt;MODE&gt;</code></td><td>默认 <code>hybrid</code>（仅 prod_catalog_v1）</td><td><code>off</code>：始终用 catalog 测量/flanks；<code>hybrid</code>：仅当 <code>n_loci ≥ 3</code> 且（<code>low_public_flank</code> 或 <code>boundary_allele_specific</code>）且无 <code>compound_instability</code> 且 catalog 区域非空时用 catalog，否则用 cluster_consensus；<code>shadow</code>：只用 catalog 生成诊断，测量/flanks 仍用 cluster_consensus。</td></tr>
       <tr><td><code>--catalog-branch-flanks &lt;BOOL&gt;</code> / <code>--catalog-diagnostics &lt;FILE&gt;</code> / <code>--catalog-primer-mode &lt;MODE&gt;</code></td><td>false / 可选 / <code>auto</code></td><td>边界等位基因特异位点是否输出逐等位基因 branch flank 行；catalog sidecar 诊断路径；<code>auto</code>（F / rc(R) 去引物，失败样本比例高时回退 insert_only）或 <code>insert_only</code>。</td></tr>
       <tr><td><code>INPUT...</code></td><td>至少一个</td><td>FASTQ 文件或目录。目录仅取顶层普通文件且扩展名精确为 <code>.fastq</code>（不递归、不认 <code>.fastq.gz</code>、不认 <code>.FASTQ</code>）；显式文件不限扩展名。</td></tr>
     </tbody>
@@ -663,7 +663,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
   <pre><code>&lt;out_dir&gt;/amplicut/&lt;barcode&gt;__&lt;primer&gt;.fastq</code></pre>
   <p>默认情况下，后续所有阶段读取的是 <b>amplicut 拆出的每个 locus FASTQ 的序列行</b>，而不是原始 barcode FASTQ。</p>
   <div class="callout">
-    <div class="t">可选：primer-cluster 过滤阶段（<code>--primer-cluster-filter true</code>，默认关闭）</div>
+    <div class="t">primer-cluster 过滤阶段（<code>--primer-cluster-filter true</code>，默认开启；<code>false</code> 关闭）</div>
     <p>插入在 amplicut 之后、模板/SSR 测量之前。对每个 <code>(barcode, primer)</code>：重新对齐每条 read 两端的 F/R 引物，按精确/错配签名（编辑数与位置）聚类；构建每个簇的共识序列（多数投票，含 CIGAR 全局对齐）；用 SSR 区间（扩大 5 bp 边界）与引物区屏蔽后的非 SSR identity、差异数、跨样本存在比例与等位分离特征，将簇分类为：</p>
     <ul>
       <li><b>MAIN</b>：精确引物匹配主簇，保留；</li>
@@ -980,7 +980,7 @@ logk_out_j = ln p_j</div>
       <tr><td><code>max_width</code></td><td>100</td><td>非网格模式下穷举候选的最大长度宽度</td></tr>
       <tr><td><code>modal_guard</code></td><td>true</td><td>纯合区域众数回退保护（仅 hom 分支；het 判定不变）</td></tr>
       <tr><td><code>modal_margin_per_read</code></td><td>0.05</td><td>众数回退的每 read ML 似然差阈值（nats/read）</td></tr>
-      <tr><td><code>het_mode_guard</code></td><td>false（CLI <code>--het-refine true</code> 时启用）</td><td>het 等位基因向高支持邻近众数上移保护（默认关闭；pipeline 将同一 opts 用于各 flank-discovery 策略）</td></tr>
+      <tr><td><code>het_mode_guard</code></td><td>false（<code>GenotypeOpts</code> 默认；CLI 默认 <code>--het-refine true</code> 启用）</td><td>het 等位基因向高支持邻近众数上移保护（<code>GenotypeOpts</code> 默认关闭、CLI 默认开启；pipeline 将同一 opts 用于各 flank-discovery 策略）</td></tr>
       <tr><td><code>het_mode_margin_per_read</code></td><td>0.10</td><td>het 向上众数回退的每 read 似然差阈值（nats/read）</td></tr>
       <tr><td><code>adj_minor_longer</code></td><td>0.40（CLI <code>--het-refine true</code> 时 0.25）</td><td>相邻且 <code>diff == unit</code>、较短 allele 为 major（<code>wb &gt; 0.5</code>，即次等位更长）时的次等位比例门槛；<code>--het-refine true</code> 时同时将 <code>dlln_adj</code> 设为 0.39</td></tr>
     </tbody>
@@ -1069,7 +1069,7 @@ is_adjacent  = diff &lt;= unit
 dlln         = LR / (2 × n)          （即 (LL_het - LL_hom) / n）</div>
 
   <h4>可选 het-pair modal refinement（<code>het_mode_guard</code>，CLI <code>--het-refine true</code>）</h4>
-  <p>默认关闭。启用且 <code>unit &gt; 0</code>、<code>a_val != b_val</code> 时，在 EM 最佳对之后执行：</p>
+  <p>CLI 默认开启（<code>--het-refine true</code>）；<code>GenotypeOpts</code> 默认关闭。启用且 <code>unit &gt; 0</code>、<code>a_val != b_val</code> 时，在 EM 最佳对之后执行：</p>
   <ol>
     <li>最多 3 轮：依次对两个选中 allele <code>x</code>（初始 <code>sa=a_val, sb=b_val</code>）在 <code>support</code> map 的键中查找 <code>|y - x| &lt;= unit</code> 的候选，按“支持度最高 → 距离更近”选 <code>m</code>；<code>support[x]</code> 以 <code>support.get(x).unwrap_or(0)</code> 计（<code>x</code> 本身不必是 support map 的键）。仅当 <code>m != x</code>、<code>m != other</code>（配对中的另一个 allele）、<code>support[m] &gt; support[x]</code> 且 <code>m &gt; x</code>（只向上吸附）时更新该 allele；若本轮有变化继续下一轮。</li>
     <li>若 <code>sa/sb</code> 发生改变：令 <code>na=min(sa,sb), nb=max(sa,sb)</code>，用 <code>[na,nb]</code> 重算 <code>kernel_matrix(unit, obs, [na,nb])</code> 并对该对单独跑 EM（最多 25 轮、同样的 clamp 0.01–0.99 与 1e-5 收敛阈值），得到新 <code>LL2</code> 与权重 <code>w2</code>（对应排序后第一等位基因 <code>na</code>）。仅当 <code>(best_het_ll - LL2) / n &lt;= het_mode_margin_per_read</code>（默认 0.10 nats/read）时接受：<code>a_val=na</code>、<code>b_val=nb</code>、<code>best_het_ll=LL2</code>、<code>wb=w2</code>，并保存该对的 log 核 <code>snapped_pair</code> 供 <code>resp</code> 使用。</li>
@@ -1329,7 +1329,7 @@ norm = if normalize_eligible：
       <tr><td><code>genotype</code></td><td>等位基因长度，多个用 <code>/</code> 连接；无调用为 <code>.</code></td></tr>
       <tr><td><code>zygosity</code></td><td><code>hom</code> / <code>het</code> / <code>no_call</code></td></tr>
       <tr><td><code>coordinate</code></td><td>固定字符串 <code>ssr_region</code></td></tr>
-      <tr><td><code>n_reads</code></td><td>该 locus 实际用于测量的 FASTQ 中的 reads 数：默认是 amplicut 输出；启用 <code>--primer-cluster-filter true</code> 时是 <code>primer_cluster/filtered/</code> 中保留的 reads 数</td></tr>
+      <tr><td><code>n_reads</code></td><td>该 locus 实际用于测量的 FASTQ 中的 reads 数：默认（开启 <code>--primer-cluster-filter true</code>）是 <code>primer_cluster/filtered/</code> 中保留的 reads 数；<code>--primer-cluster-filter false</code> 时是 amplicut 输出</td></tr>
       <tr><td><code>n_regions</code></td><td>测量阶段得到的区域数（<code>rec.regions.len()</code>）；NO_SSR 时为 0</td></tr>
       <tr><td><code>template_len</code></td><td>template_ssr：所选模板长度；cluster_consensus：原始 reads 长度上中位数；prod_catalog_v1：（可选去引物后的）insert 长度中位数；无 data 为 0</td></tr>
       <tr><td><code>phase_support</code></td><td>多区域定相最佳配置的联合 read 支持数；无杂合/无定相为 0</td></tr>
@@ -1400,15 +1400,15 @@ locus_ms, locus_me, locus_lo, locus_hi, max_span, rep_span, span, motif_norms</c
       <tr><td>分型</td><td>min_minor / adj_minor / adj_minor_longer / min_minor_reads</td><td>0.15 / 0.40 / 0.40（CLI <code>--het-refine true</code> 时 0.25）/ 10.0</td></tr>
       <tr><td>分型</td><td>em_iter / phase_conf / pair_min_gap / max_width</td><td>25 / 5.0 / 1 / 100</td></tr>
       <tr><td>分型</td><td>modal_guard / modal_margin_per_read</td><td>true / 0.05</td></tr>
-      <tr><td>分型</td><td>het_mode_guard / het_mode_margin_per_read</td><td>false（CLI <code>--het-refine true</code> 时 true）/ 0.10</td></tr>
+      <tr><td>分型</td><td>het_mode_guard / het_mode_margin_per_read</td><td>false（GenotypeOpts 默认）/ 0.10（CLI 默认 <code>--het-refine true</code> 时 true）</td></tr>
       <tr><td>cluster_consensus</td><td>MIN_SSR_LEN / HIT_MERGE_GAP / LOCUS_MERGE_GAP</td><td>6 / 12 / 12</td></tr>
       <tr><td>cluster_consensus</td><td>MIN_CLUSTER_READS / MAX_CLUSTERS / FLANK_LEN / MIN_FLANK_LEN</td><td>3 / 12 / 25 / 8</td></tr>
       <tr><td>cluster_consensus</td><td>REF_FRAC / REF_MIN_READS / REF_MIN_LEN_DELTA</td><td>0.15 / 5 / 7</td></tr>
       <tr><td>cluster_consensus</td><td>RELIABLE_MIN_READS / RELIABLE_MIN_FRAC</td><td>5 / 0.02</td></tr>
       <tr><td>cluster_consensus</td><td>VALIDATION_ANCHOR_LEN / REPEAT_PURITY_MIN / REPEAT_TOP_INTERS</td><td>12 / 0.75 / 12</td></tr>
       <tr><td>cluster_consensus</td><td>MEASURE_ANCHOR_LEN / MIN_ANCHOR / PAD / K_FRAC / MAX_REGION_LEN</td><td>24 / 8 / 6 / 0.25 / 1500</td></tr>
-      <tr><td>primer_cluster</td><td>min_reads / consensus_frac / signature_frac / paralog_identity / allele_identity / cross_sample_presence</td><td>10 / 0.80 / 0.80 / 0.90 / 0.95 / 0.80（默认关闭）</td></tr>
-      <tr><td>prod_catalog_v1</td><td>measure_mode / primer_mode / gate（CLI）</td><td>tract / auto / shadow</td></tr>
+      <tr><td>primer_cluster</td><td>min_reads / consensus_frac / signature_frac / paralog_identity / allele_identity / cross_sample_presence</td><td>10 / 0.80 / 0.80 / 0.90 / 0.95 / 0.80（默认开启）</td></tr>
+      <tr><td>prod_catalog_v1</td><td>measure_mode / primer_mode / gate（CLI）</td><td>tract / auto / hybrid</td></tr>
       <tr><td>prod_catalog_v1</td><td>min_repeat_copies / min_catalog_reads / min_catalog_frac / max_catalog_size</td><td>3 / 3 / 0.005 / 32</td></tr>
     </tbody>
   </table>
@@ -1424,14 +1424,14 @@ locus_ms, locus_me, locus_lo, locus_hi, max_span, rep_span, span, motif_norms</c
     <li><b>单区域不写 <code>vec_counts</code></b>：仅多区域且所有区域测量成功才生成联合向量。</li>
     <li><b>NO_SSR 的 unit 硬编码为 3</b>：无 SSR 回退不检测实际周期，固定按 3 bp 网格对整段读长分型；<code>span</code> 取中位读长；同路径使用同一 <code>call_region</code>，故 modal_guard / het_refine 同样生效。</li>
     <li><b>hom modal guard 默认开启</b>：仅 hom 分支生效；<code>mode_a</code> 为候选支持度最高者（平局取高 LL、再取小 allele）；触发条件为 <code>edge_clamped</code>（ML copy 在面板内且 mode copy 超出面板范围）或 <code>(best_hom_ll - LL_hom[mode])/n ≤ 0.05</code>。触发时输出 allele=mode_a，但 <code>best_hom</code>/<code>hom_ll</code> 字段仍为 ML 值；het 调用与 het 阈值不受该 guard 影响。</li>
-    <li><b>het refine 默认关闭</b>：<code>--het-refine true</code> 同时启用 <code>het_mode_guard</code>（最多 3 轮向上吸附到 1 unit 内更高支持度 allele，损失 ≤0.10 nats/read 才接受）、<code>adj_minor_longer=0.25</code>（仅 diff==unit 且次等位更长时）、<code>dlln_adj=0.39</code>。pipeline 将同一 opts 应用于所有 flank-discovery 策略。</li>
+    <li><b>het refine 默认开启</b>（CLI <code>--het-refine true</code>；<code>GenotypeOpts</code> 默认关闭）：<code>--het-refine true</code> 同时启用 <code>het_mode_guard</code>（最多 3 轮向上吸附到 1 unit 内更高支持度 allele，损失 ≤0.10 nats/read 才接受）、<code>adj_minor_longer=0.25</code>（仅 diff==unit 且次等位更长时）、<code>dlln_adj=0.39</code>。pipeline 将同一 opts 应用于所有 flank-discovery 策略。</li>
     <li><b>面板 unit 回退与 copy 钳制</b>：面板只含 unit 2–6；其他 unit 回退到最近 unit；copy 强制 ≥ 3 并在面板范围内钳制；所有 <code>(unit, allele_len)</code> 查询键按原始 unit 缓存，因此即使两条原始 unit 解析到同一面板 unit 也会各存一份（数值相同）。</li>
     <li><b>核数组的 floor 语义</b>：<code>EPS=1e-7</code> 在基础核归一化前就加在每个 bin 上，平滑混合后又加一次 EPS；最后退火阶段再加 <code>floor=1e-4</code> 并重新归一化。因此任何 delta 都不会出现零概率。</li>
     <li><b>银行家舍入</b>：copy 计算、<code>kernel_matrix</code> 的 delta 取整、锚点 k 计算、网格量化均使用 <code>round_ties_even</code>（.5 向偶数舍入），与 Python <code>round()</code>/<code>np.rint()</code> 对齐。</li>
     <li><b>平局规则</b>：候选同合取最早索引；EM 最佳对取最早出现；定相 mask 取最小 mask；模板选择长度同则字典序最小；平滑 one-hot 回退 copy 平局取更小；unit 回退平局取更小。整体偏向确定性与较小值。</li>
     <li><b>并行与顺序</b>：locus 测量用 <code>rayon par_iter</code> 并行，每个任务只读自己的 FASTQ；结果收集后再排序输出，因此输出与线程调度无关。分型用 <code>map_init(GenericBank::embedded, ...)</code> 为每个线程初始化一个带缓存的 bank（缓存只影响性能，不影响结果）。</li>
     <li><b><code>--force</code> 只管主输出目录的 amplicut 目录、<code>calls.tsv</code>、<code>flanks.tsv</code></b>；其他文件不会删除。启用 primer-cluster 时其输出目录按自己的 owns 列表校验/清理。诊断文件路径若已存在会被 <code>File::create</code> 覆盖。</li>
-    <li><b>prod_catalog_v1 默认是 shadow</b>：即使指定 <code>--flank-discovery prod_catalog_v1</code>，默认 <code>--catalog-gate shadow</code> 下 <code>calls.tsv</code>/<code>flanks.tsv</code> 仍来自 cluster_consensus，catalog 仅产出诊断；需 <code>--catalog-gate off</code> 或其条件满足的 <code>hybrid</code> 才使用 catalog 测量/侧翼。</li>
+    <li><b>prod_catalog_v1 默认门控是 hybrid</b>：CLI 默认 <code>--flank-discovery prod_catalog_v1 --catalog-gate hybrid</code>，满足结构缺陷条件时使用 catalog 测量/侧翼，否则回退 cluster_consensus；<code>--catalog-gate shadow</code> 下仅产出 catalog 诊断、<code>calls.tsv</code>/<code>flanks.tsv</code> 仍来自 cluster_consensus，<code>--catalog-gate off</code> 始终使用 catalog。</li>
     <li><b>primer-cluster 过滤会改变输入 reads</b>：开启后 MAIN 与 CANDIDATE_ALLELE 保留、NOISE/PARALOG_OFF_TARGET 排除、REVIEW 默认排除；<code>n_reads</code> 与分型基于过滤后 reads，可能使阈值边界附近的 call 变化。</li>
     <li><b>cluster_consensus 通路读取的 <code>template_len</code></b> 是上中位读长，而非参考共识长度；<code>RegionSpec.start=0, end=span</code> 仅作为占位，测量完全依赖 flank 锚点。</li>
     <li><b>cluster_consensus 的 <code>region_summary</code> R 编号</b>：merge 只在有区域的 locus 上生成，R 编号基于 <code>spec.idx</code> 顺序（即 <code>region_id</code> 排序后的接受顺序）。</li>
@@ -1467,21 +1467,21 @@ locus_ms, locus_me, locus_lo, locus_hi, max_span, rep_span, span, motif_norms</c
 <!-- ============================================================ -->
 <section id="catalog">
   <h2 class="sec"><span class="no">15</span>prod_catalog_v1 与 primer-cluster 扩展</h2>
-  <p>这两部分属于较新的扩展，不改变默认 <code>template_ssr</code> 的既有行为；它们最终都汇入同一套 <code>genotype_locus</code> 分型逻辑。</p>
+  <p><code>prod_catalog_v1</code>（默认 flank 策略）与 <code>primer-cluster</code> 过滤（默认开启）都汇入同一套 <code>genotype_locus</code> 分型逻辑。</p>
 
   <h3>15.1 <code>prod_catalog_v1</code>（PRD-03 全扩增子等位基因目录）</h3>
   <ul>
-    <li><b>启用</b>：<code>--flank-discovery prod_catalog_v1</code>；默认 <code>--catalog-gate shadow</code>。入口 <code>allele_catalog::discover_prod_catalog_v1</code>，对每个 <code>(barcode, primer)</code> 独立运行，所有缓存为函数局部。</li>
+    <li><b>启用</b>：<code>--flank-discovery prod_catalog_v1</code>（默认）；默认 <code>--catalog-gate hybrid</code>。入口 <code>allele_catalog::discover_prod_catalog_v1</code>，对每个 <code>(barcode, primer)</code> 独立运行，所有缓存为函数局部。</li>
     <li><b>引物处理</b>（<code>primer_mode</code> 默认 <code>auto</code>）：对 5' F 引物与 3' <code>rc(R)</code> 做去引物 trim（<code>primer_trim_max_edits=3</code>、<code>primer_trim_slack=6</code>）；非空输入下若没有任何 read 成功 trim 或成功比例 &lt; 5%，回退为 <code>insert_only</code>（把输入 read 当作已去引物 insert）；找不到引物对时也按 <code>insert_only</code>。显式 <code>--catalog-primer-mode insert_only</code> 则不去引物。</li>
     <li><b>目录构建</b>：对 insert 序列按精确序列计数构建等位基因目录（<code>min_catalog_reads=3</code>、<code>min_catalog_frac=0.005</code>、<code>max_catalog_size=32</code>、成员长度带为 modal 长度的 0.25–2.5 倍以排除重组/二聚体），并用 CIGAR 事件签名去噪。目录中每个成员用 <code>find_ssr_hits_v09_min_copies</code> 做 de novo SSR 发现（unit 2–6、<code>min_repeat_copies=3</code>），全局 CIGAR 映射到 backbone 坐标系并合并 loci，同时计算跨等位基因的 LCP/LCS（<code>lcs_lcp_flank_bp=30</code>、<code>min_public_flank=15</code>、<code>boundary_specific_window=10</code>）及每个区域的最小唯一边界 k-mer（<code>unique_k_min=6</code>、<code>unique_k_max=25</code>、<code>min_read_unique_frac=0.90</code>）。</li>
     <li><b>测量模式</b>（<code>--catalog-measure-mode</code>）：<code>cigar</code>（CIGAR 边界映射长度差）、<code>cigar_norm</code>（CIGAR + stage-2 归一化）、<code>tract</code>（默认，read 级重复 tract span 与映射窗口重叠）、<code>allele_tmpl_tract</code>（把 read 分派到最近高支持 allele 模板并用 allele-specific 坐标 + tract 测量）。配置还含异常保护参数（<code>max_region_len=1500</code>、<code>anomaly_span_mult=3.0</code>、<code>anomaly_low_support_frac=0.15</code> 等）。</li>
-    <li><b>输出与门控</b>：产出兼容的 <code>LocusMeasurement</code>（<code>counts_adj/ext/raw/counts/vec_counts</code>）与 37 列 <code>FlankRow</code>；<code>--catalog-diagnostics</code> 写 sidecar JSONL。<code>--catalog-gate</code> 决定最终用谁的测量：<code>off</code> 用 catalog；<code>shadow</code>（默认）用 cluster_consensus 测量/flanks 但输出 catalog 诊断；<code>hybrid</code> 仅当 <code>n_loci ≥ 3</code>、存在 low-public-flank 或 boundary-allele-specific、且无 compound instability、且 catalog 区域非空时用 catalog，否则回退 cluster_consensus（<code>gate_reason</code> 记录 <code>n_loci_lt_3</code>、<code>compound_1bp_guard</code>、<code>boundary_allele_specific</code>、<code>low_public_flank</code>、<code>catalog_empty</code> 等）。</li>
+    <li><b>输出与门控</b>：产出兼容的 <code>LocusMeasurement</code>（<code>counts_adj/ext/raw/counts/vec_counts</code>）与 37 列 <code>FlankRow</code>；<code>--catalog-diagnostics</code> 写 sidecar JSONL。<code>--catalog-gate</code> 决定最终用谁的测量：<code>off</code> 用 catalog；<code>shadow</code> 用 cluster_consensus 测量/flanks 但输出 catalog 诊断；<code>hybrid</code>（默认）仅当 <code>n_loci ≥ 3</code>、存在 low-public-flank 或 boundary-allele-specific、且无 compound instability、且 catalog 区域非空时用 catalog，否则回退 cluster_consensus（<code>gate_reason</code> 记录 <code>n_loci_lt_3</code>、<code>compound_1bp_guard</code>、<code>boundary_allele_specific</code>、<code>low_public_flank</code>、<code>catalog_empty</code> 等）。</li>
     <li><b>与分型衔接</b>：<code>LocusMeasurement.regions</code> 中的 <code>RegionSpec</code> 为占位形式（<code>start=0,end=span,left/right_mode=Anchor,pad=0</code>，锚点为 LCS/LCP 或 backbone 公共 flank 片段）；<code>counts_adj</code>、<code>counts_ext</code>、<code>counts_raw</code>、<code>counts</code> 均由 catalog 测量填入同一份 <code>sp.counts</code>，<code>k_left=k_right=0</code>。<code>n_reads</code> 是原始 read 数，<code>raw_len_counts</code> 基于原始 read 长度，<code>template_len</code> 是 insert 长度中位数。之后直接进入 <code>genotype_locus</code>。</li>
   </ul>
 
   <h3>15.2 <code>primer-cluster</code> 阶段要点</h3>
   <ul>
-    <li>默认关闭；参数与输出见第 2、3 节。核心分类：<code>MAIN</code>（保留）、<code>CANDIDATE_ALLELE</code>（保留进 <code>filtered/</code>）、<code>NOISE</code>（排除）、<code>PARALOG_OFF_TARGET</code>（排除到 <code>offtarget/</code>）、<code>REVIEW</code>（默认排除到 <code>review/</code>，<code>--primer-cluster-review-in-genotyping true</code> 时保留）。</li>
+    <li>默认开启（<code>--primer-cluster-filter true</code>；<code>false</code> 关闭）；参数与输出见第 2、3 节。核心分类：<code>MAIN</code>（保留）、<code>CANDIDATE_ALLELE</code>（保留进 <code>filtered/</code>）、<code>NOISE</code>（排除）、<code>PARALOG_OFF_TARGET</code>（排除到 <code>offtarget/</code>）、<code>REVIEW</code>（默认排除到 <code>review/</code>，<code>--primer-cluster-review-in-genotyping true</code> 时保留）。</li>
     <li>分类结合引物端编辑签名/簇支持度、共识支持 identity（≥0.95 计数）、非 SSR identity 与差异数（至少允许 1 个差异，允许率 0.01）、SSR 边界 ±5 bp 与引物区屏蔽、跨样本（同一次 run 内）存在比例及等位分离特征；不会直接判 het，候选等位基因仍由正常 SSR 长度测量与 <code>call_region</code> 判定。</li>
     <li>启用后测量输入切换为 <code>&lt;out_dir&gt;/primer_cluster/filtered/</code>，因此 <code>calls.tsv</code> 的 <code>n_reads</code> 反映过滤后的 reads 数；<code>calls.tsv</code>/<code>flanks.tsv</code> 列结构保持不变。</li>
   </ul>

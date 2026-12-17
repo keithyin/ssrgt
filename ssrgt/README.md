@@ -34,9 +34,11 @@ ssrgt -p primers.csv -o out_dir --het-refine true input.fastq
 - `-o/--out_dir`: must be empty/non-existent unless `--force` is given.
   `--force` replaces only the outputs owned by this pipeline
   (`<out_dir>/amplicut`, `<out_dir>/calls.tsv`, and `<out_dir>/flanks.tsv`).
-- `--flank-discovery`: SSR flank discovery strategy, `template_ssr` (default, existing
-  template + template-SSR discovery) or `cluster_consensus` (per-amplicon
-  allele-cluster consensus discovery, built-in fixed profile).
+- `--flank-discovery`: SSR flank discovery strategy (default `prod_catalog_v1`,
+  PRD-03 primer-anchored whole-amplicon allele catalog); alternatives are
+  `template_ssr` (existing template + template-SSR discovery) and
+  `cluster_consensus` (per-amplicon allele-cluster consensus discovery,
+  built-in fixed profile).
 - `--repeat-normalize <BOOL>`: enable/disable stage-2 read-level SSR repeat
   boundary normalization (default `true`). Applies to both `template_ssr` and
   `cluster_consensus`. Use `--repeat-normalize false` to reproduce stage-1 anchor
@@ -46,7 +48,8 @@ ssrgt -p primers.csv -o out_dir --het-refine true input.fastq
   below. Applies to both `template_ssr` and `cluster_consensus`.
 - `--primer-cluster-filter <BOOL>`: enable the optional primer mismatch-cluster
   consensus identification and paralog/off-target routing stage between
-  `amplicut` and SSR measurement (default `false`; see the section below).
+  `amplicut` and SSR measurement (default `true`; set `false` to disable; see
+  the section below).
   Stage thresholds: `--primer-cluster-min-reads` (10),
   `--primer-cluster-consensus-frac` (0.80),
   `--primer-cluster-signature-frac` (0.80),
@@ -60,8 +63,9 @@ ssrgt -p primers.csv -o out_dir --het-refine true input.fastq
   semantics as the main output directory; with `--force`, only this stage's
   owned files/directories (`primer_clusters.tsv`, `primer_consensus.fasta`,
   `primer_cluster_qc.json`, `filtered/`, `offtarget/`, `review/`) are replaced.
-- `--het-refine <BOOL>`: enable het-pair modal refinement (default `false`)
-  for both flank-discovery strategies; see the section below.
+- `--het-refine <BOOL>`: enable het-pair modal refinement (default `true`;
+  set `false` to disable) for both flank-discovery strategies; see the section
+  below.
 - `--diagnostics`: optional path for a JSON Lines file with per-locus
   measurement histograms (`raw_len_counts`, per-region `counts_adj`,
   `counts_ext`, `counts_raw`, `counts`, and joint `vec_counts`).
@@ -168,7 +172,7 @@ the called hom allele is the mode allele. Disable with `--modal-guard false`.
 The guard applies to both `template_ssr` and `cluster_consensus`.
 
 The CLI genotyping pipeline also supports two het-pair refinements for both
-flank-discovery strategies, gated by `--het-refine true` (default `false`;
+flank-discovery strategies, gated by `--het-refine true` (default `true`;
 `GenotypeOpts` defaults remain off/legacy):
 
 - `het_mode_guard` / `het_mode_margin_per_read` (default `0.10` nats/read):
@@ -184,8 +188,8 @@ flank-discovery strategies, gated by `--het-refine true` (default `false`;
 ## Primer mismatch-cluster consensus identification and routing
 
 `--primer-cluster-filter true` inserts a stage after `amplicut` and before
-template/SSR measurement. It is off by default so existing behavior and
-`calls.tsv`/`flanks.tsv` formats are unchanged unless explicitly enabled.
+template/SSR measurement. It is on by default (set `--primer-cluster-filter
+false` to disable); `calls.tsv`/`flanks.tsv` formats are unchanged either way.
 
 - **Per-read primer metadata**: each read's F and R primer ends are re-aligned
   in the amplicut-normalized orientation. A canonical signature records the
@@ -234,7 +238,7 @@ template/SSR measurement. It is off by default so existing behavior and
   one run. Note: because `NOISE` reads are excluded from every locus, calls
   near the minor-allele threshold can shift even at loci with no consensus
   off-target cluster; calibrate thresholds on the target dataset before
-  enabling by default.
+  relying on the default-enabled setting.
 
 ## Fixed pipeline
 
@@ -244,7 +248,7 @@ template/SSR measurement. It is off by default so existing behavior and
    `seed_len=12`, `workers=8`, `batch_size=20000`, `recursive=false`,
    `merge_by_primer=false`, `keep_unmatched=false`, progress disabled.
    Optionally followed by the primer mismatch-cluster stage above
-   (`--primer-cluster-filter true`, default off).
+   (`--primer-cluster-filter true`, default on).
 2. **Template**: exact sequence counts; candidates with count >=
    `max(5, 0.15 * max_count)`; longest, lexicographic tie-break; most-frequent
    fallback for low depth.

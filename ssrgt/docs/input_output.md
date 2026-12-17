@@ -12,7 +12,7 @@
 
 (1) amplicut：按 barcode × primer 拆分 reads
         └─► <out_dir>/amplicut/<barcode>__<primer>.fastq + 统计报告
-(2) 可选 primer-cluster 过滤（--primer-cluster-filter true）
+(2) primer-cluster 过滤（默认开启：--primer-cluster-filter true；false 关闭）
         └─► <out_dir>/primer_cluster/filtered/ 作为后续测量输入
 (3) 每个 barcode × primer locus：
         template_ssr / cluster_consensus / prod_catalog_v1
@@ -56,27 +56,27 @@ ssrgt -p primers.csv -o out_dir [OPTIONS] INPUT...
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `--flank-discovery <MODE>` | `template_ssr` | `template_ssr`（别名 `mode`）：单一模板 + 模板 SSR 发现；`cluster_consensus`（别名 `prod_v4t_d7`）：按长度簇共识发现 flank；`prod_catalog_v1`：引物锚定全扩增子等位基因 catalog（PRD-03）。 |
+| `--flank-discovery <MODE>` | `prod_catalog_v1` | `prod_catalog_v1`（默认）：引物锚定全扩增子等位基因 catalog（PRD-03）；`template_ssr`（别名 `mode`）：单一模板 + 模板 SSR 发现；`cluster_consensus`（别名 `prod_v4t_d7`）：按长度簇共识发现 flank。 |
 | `--repeat-normalize <BOOL>` | `true` | 是否开启 stage-2 read 级重复区边界归一化。对所有策略生效；`false` 时复现 stage-1 锚定长度。 |
 | `--modal-guard <BOOL>` | `true` | 纯合区域 modal fallback 守卫开关。 |
 | `--modal-margin-per-read <F64>` | `0.05` | modal guard 的每 read 平均 log-likelihood 容差（nats/read），必须有限且 `>= 0`。 |
-| `--het-refine <BOOL>` | `false` | 杂合对 modal 精修开关；开启后同时把 adjacent minor 阈值放宽到 `0.25`（minor 等位基因更长时）、`dlln_adj` 设为 `0.39`。 |
+| `--het-refine <BOOL>` | `true` | 杂合对 modal 精修开关（默认开启）；开启后同时把 adjacent minor 阈值放宽到 `0.25`（minor 等位基因更长时）、`dlln_adj` 设为 `0.39`。 |
 
 #### `prod_catalog_v1` 专用参数
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
 | `--catalog-measure-mode <MODE>` | `tract` | `cigar`（别名 `cigar_diff`）、`cigar_norm`、`tract`、`allele_tmpl_tract`（别名 `allele_tmpl`）。 |
-| `--catalog-gate <GATE>` | `shadow` | `off`：始终使用 catalog 测量/flanks；`hybrid`：满足结构缺陷条件时用 catalog，否则回退 `cluster_consensus`；`shadow`：仅写 catalog 诊断，最终仍用 `cluster_consensus` 测量/flanks。 |
+| `--catalog-gate <GATE>` | `hybrid` | `off`：始终使用 catalog 测量/flanks；`hybrid`（默认）：满足结构缺陷条件时用 catalog，否则回退 `cluster_consensus`；`shadow`：仅写 catalog 诊断，最终仍用 `cluster_consensus` 测量/flanks。 |
 | `--catalog-branch-flanks <BOOL>` | `false` | 对 `boundary_allele_specific` 位点额外输出逐等位基因 branch flank 行（`region_id=<primer>_l<idx>_a<allele_idx>`）。 |
 | `--catalog-diagnostics <FILE>` | 无 | 仅当 `--flank-discovery prod_catalog_v1` 时写出的 catalog sidecar 诊断 JSON Lines（见 3.7）；其他策略下静默忽略。 |
 | `--catalog-primer-mode <MODE>` | `auto` | `auto`：自动检测并修剪引物端，若 reads 看起来已去引物则回退 `insert_only`；`insert_only`：不修剪，按已去引物 insert 处理。 |
 
-#### Primer mismatch-cluster 过滤参数（默认关闭）
+#### Primer mismatch-cluster 过滤参数（默认开启）
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `--primer-cluster-filter <BOOL>` | `false` | 在 `amplicut` 与 SSR 测量之间启用引物错配簇共识识别与 paralog/off-target 分流。 |
+| `--primer-cluster-filter <BOOL>` | `true` | 在 `amplicut` 与 SSR 测量之间启用引物错配簇共识识别与 paralog/off-target 分流（默认开启；`false` 关闭）。 |
 | `--primer-cluster-min-reads <USIZE>` | `10` | mismatch 簇形成 consensus 的最小 reads 数，必须 `>= 1`。 |
 | `--primer-cluster-consensus-frac <F64>` | `0.80` | 簇内主导 consensus 的最小 read 比例，`[0, 1]`。 |
 | `--primer-cluster-signature-frac <F64>` | `0.80` | 同一 signature 在簇内的最小 read 比例，`[0, 1]`。 |
@@ -172,7 +172,7 @@ ssrgt -p primers.csv -o out_dir [OPTIONS] INPUT...
 ├── flanks.tsv                                 # 每个被接受的 SSR flank 对一行
 ├── <--diagnostics 指定的文件>                  # 可选，JSON Lines
 ├── <--catalog-diagnostics 指定的文件>          # 可选，仅 prod_catalog_v1
-└── primer_cluster/                            # 仅 --primer-cluster-filter true（或自定义目录）
+└── primer_cluster/                            # 默认开启（--primer-cluster-filter true；关闭时不存在；或自定义目录）
     ├── primer_clusters.tsv
     ├── primer_consensus.fasta
     ├── primer_cluster_qc.json
@@ -192,7 +192,7 @@ ssrgt -p primers.csv -o out_dir [OPTIONS] INPUT...
 - 其余 8 个文件是 `amplicut` 库自带的运行报告/统计（汇总 TSV、逐引物统计、长度/质量/片段数直方图、文本报告、JSON manifest），用于检查拆分质量与未匹配原因；后续 `ssrgt` 阶段不依赖它们。
 - 因为 `keep_unmatched=false`，不会生成 `*__unmatched.fastq`。
 
-### 3.3 `primer_cluster/`（仅 `--primer-cluster-filter true`）
+### 3.3 `primer_cluster/`（默认开启：`--primer-cluster-filter true`；`false` 时跳过）
 
 启用后，SSR 测量读取 `<primer_cluster_output_dir>/filtered/` 而不是 `<out_dir>/amplicut/`；`calls.tsv` 的 `n_reads` 因此反映过滤后进入测量的 reads 数，`calls.tsv`/`flanks.tsv` 列结构不变。
 
@@ -281,7 +281,7 @@ sample	primer	genotype	zygosity	coordinate	n_reads	n_regions	template_len	phase_
 | `genotype` | 字符串 | 最终基因型，长度单位为 **bp**（不是拷贝数）：纯合为单个数字（如 `90`）；杂合为升序的 `a/b`（如 `84/90`）；无判定为 `.`。 |
 | `zygosity` | `hom` / `het` / `no_call` | 合子性。 |
 | `coordinate` | 固定 `ssr_region` | 兼容原 Python 流程的固定坐标列。 |
-| `n_reads` | 整数 | 该 locus 进入测量的 reads 数：默认来自 `amplicut/<barcode>__<primer>.fastq`；启用 primer-cluster 过滤时来自 `primer_cluster/filtered/<barcode>__<primer>.fastq`。无 reads 时为 `0`。 |
+| `n_reads` | 整数 | 该 locus 进入测量的 reads 数：默认（primer-cluster 过滤开启）来自 `primer_cluster/filtered/<barcode>__<primer>.fastq`；使用 `--primer-cluster-filter false` 关闭过滤时来自 `amplicut/<barcode>__<primer>.fastq`。无 reads 时为 `0`。 |
 | `n_regions` | 整数 | 测量阶段得到的 SSR 区域数（`regions.len()`）；无 SSR 时为 `0`。 |
 | `template_len` | 整数 | `template_ssr`：所选模板序列长度；`cluster_consensus`：原始 reads 长度的上中位数；`prod_catalog_v1`：（按 primer mode 去引物后的）insert 长度中位数；无数据时为 `0`。 |
 | `phase_support` | 整数 | 多区域定相最佳配置的联合 read 支持数（来自 `vec_counts`）；单区域、纯合或无定相时为 `0`。 |
@@ -329,7 +329,7 @@ max_span  rep_span  span  motif_norms
 - **`template_ssr`**：对每个最终测量区域（含读段反馈细化后的坐标），从模板 SSR 两侧各取最多 25 bp，要求左右 flank 均 ≥ 8 bp，否则跳过。只填写：
   `barcode`、`primer`、`region_id = "<primer>_r<idx>"`、`left_flank`、`right_flank`、`span`、`unit`、`motif`、`n_reads`（该 locus 测量 reads 数）；其余列留空。
 - **`cluster_consensus`**：37 列全部填写；`region_id = "<primer>_l<li>"`。
-- **`prod_catalog_v1`**：同样输出 37 列；`region_id = "<primer>_l<li>"`；开启 `--catalog-branch-flanks true` 时，对 `boundary_allele_specific` 位点额外输出，`region_id = "<primer>_l<li>_a<allele_idx>"`。`flank_source ∈ {catalog_ref, catalog_allele, catalog_branch}`。其中 `support` 为最高频测量长度 reads 数、`support_frac = support / n_used_reads`；`anchor_support_reads`/`repeat_support_reads` 等于观测 reads 数 `n_obs`，`anchor_frac`/`repeat_frac = n_obs / n_raw_reads`；`cluster_support = support`、`cluster_reads = n_obs`、`cluster_frac = support / n_raw_reads`；`mode_detected = ref_detected`（0/1）；`is_hard_candidate = !ref_detected`；`max_inter_purity` 为模板区域重复纯度。注意默认 `--catalog-gate shadow` 下 `flanks.tsv` 实际内容来自 `cluster_consensus`。
+- **`prod_catalog_v1`**：同样输出 37 列；`region_id = "<primer>_l<li>"`；开启 `--catalog-branch-flanks true` 时，对 `boundary_allele_specific` 位点额外输出，`region_id = "<primer>_l<li>_a<allele_idx>"`。`flank_source ∈ {catalog_ref, catalog_allele, catalog_branch}`。其中 `support` 为最高频测量长度 reads 数、`support_frac = support / n_used_reads`；`anchor_support_reads`/`repeat_support_reads` 等于观测 reads 数 `n_obs`，`anchor_frac`/`repeat_frac = n_obs / n_raw_reads`；`cluster_support = support`、`cluster_reads = n_obs`、`cluster_frac = support / n_raw_reads`；`mode_detected = ref_detected`（0/1）；`is_hard_candidate = !ref_detected`；`max_inter_purity` 为模板区域重复纯度。注意 `--catalog-gate shadow` 下 `flanks.tsv` 实际内容来自 `cluster_consensus`（默认 `hybrid` 按门控选择 catalog 或 `cluster_consensus`）。
 
 #### 列定义（`cluster_consensus` 为完整定义；列义以该策略为准）
 
@@ -443,10 +443,10 @@ max_span  rep_span  span  motif_norms
 
 | `--flank-discovery` / 门控 | `calls.tsv` 与 `flanks.tsv` 来源 | `--catalog-diagnostics` | `flanks.tsv` 行特点 |
 |---|---|---|---|
-| `template_ssr`（默认） | `template_ssr` | 忽略 | 仅 9 列有值，其余留空；`region_id=<primer>_r<idx>` |
+| `template_ssr` | `template_ssr` | 忽略 | 仅 9 列有值，其余留空；`region_id=<primer>_r<idx>` |
 | `cluster_consensus` | `cluster_consensus` | 忽略 | 37 列完整；`region_id=<primer>_l<idx>` |
-| `prod_catalog_v1` + `--catalog-gate shadow`（默认） | `cluster_consensus`（catalog 仅诊断） | 写出 | 同 `cluster_consensus` |
+| `prod_catalog_v1` + `--catalog-gate hybrid`（默认） | 满足条件时 catalog，否则 `cluster_consensus` | 写出 | 按实际选中的通路输出 |
 | `prod_catalog_v1` + `--catalog-gate off` | catalog | 写出 | 37 列；`flank_source` 为 `catalog_ref`/`catalog_allele`（可选 branch 行） |
-| `prod_catalog_v1` + `--catalog-gate hybrid` | 满足条件时 catalog，否则 `cluster_consensus` | 写出 | 按实际选中的通路输出 |
+| `prod_catalog_v1` + `--catalog-gate shadow` | `cluster_consensus`（catalog 仅诊断） | 写出 | 同 `cluster_consensus` |
 
 无论哪种策略，`calls.tsv` 与 `flanks.tsv` 的列结构完全一致；启用 primer-cluster 过滤也只改变进入测量的 reads 与 `calls.tsv.n_reads`，不改变 schema。

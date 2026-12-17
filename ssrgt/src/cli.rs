@@ -8,15 +8,15 @@ use clap::{Parser, ValueEnum};
 /// Flank-pair discovery strategy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 pub enum FlankDiscovery {
-    /// Default template + template-SSR discovery (existing behavior).
+    /// Template + template-SSR discovery (legacy behavior).
     #[value(name = "template_ssr", alias = "mode")]
-    #[default]
     TemplateSsr,
     /// Per-amplicon allele-cluster consensus flank discovery (cluster_consensus).
     #[value(name = "cluster_consensus", alias = "prod_v4t_d7")]
     ClusterConsensus,
-    /// PRD-03 primer-anchored whole-amplicon allele catalog (prod_catalog_v1).
+    /// PRD-03 primer-anchored whole-amplicon allele catalog (prod_catalog_v1, default).
     #[value(name = "prod_catalog_v1")]
+    #[default]
     ProdCatalogV1,
 }
 
@@ -47,13 +47,13 @@ pub enum CatalogGate {
     Off,
     /// Run-local hybrid gate: use catalog only when the amplicon meets the
     /// structural-defect condition (`n_loci >= 3 && (min LCP/LCS < 15 ||
-    /// boundary_allele_specific)`), otherwise keep `cluster_consensus`.
+    /// boundary_allele_specific)`), otherwise keep `cluster_consensus` (default).
     #[value(name = "hybrid")]
+    #[default]
     Hybrid,
     /// Shadow mode: emit catalog diagnostics but keep `cluster_consensus`
-    /// measurement/flanks (default).
+    /// measurement/flanks.
     #[value(name = "shadow")]
-    #[default]
     Shadow,
 }
 
@@ -96,16 +96,16 @@ pub struct Cli {
     #[arg(long, value_name = "FILE")]
     pub diagnostics: Option<PathBuf>,
 
-    /// SSR flank discovery strategy (default: template_ssr).
-    #[arg(long, value_enum, default_value_t = FlankDiscovery::TemplateSsr)]
+    /// SSR flank discovery strategy (default: prod_catalog_v1).
+    #[arg(long, value_enum, default_value_t = FlankDiscovery::ProdCatalogV1)]
     pub flank_discovery: FlankDiscovery,
 
     /// Measurement mode for `--flank-discovery prod_catalog_v1` (default: tract).
     #[arg(long, value_enum, default_value_t = CatalogMeasureMode::Tract)]
     pub catalog_measure_mode: CatalogMeasureMode,
 
-    /// Gating mode for `--flank-discovery prod_catalog_v1` (default: shadow).
-    #[arg(long, value_enum, default_value_t = CatalogGate::Shadow)]
+    /// Gating mode for `--flank-discovery prod_catalog_v1` (default: hybrid).
+    #[arg(long, value_enum, default_value_t = CatalogGate::Hybrid)]
     pub catalog_gate: CatalogGate,
 
     /// Emit per-allele branch flank rows for boundary-allele-specific catalog
@@ -141,19 +141,19 @@ pub struct Cli {
     #[arg(long, value_name = "F64", default_value_t = 0.05)]
     pub modal_margin_per_read: f64,
 
-    /// Enable het-pair modal refinement (default: off). Applies to both
+    /// Enable het-pair modal refinement (default: on). Applies to both
     /// flank-discovery strategies: snap selected het alleles upward to a
     /// higher-support allele within one repeat unit when the per-read
     /// log-likelihood loss is <= 0.10, relax the adjacent minor-fraction
     /// threshold to 0.25 when the minor allele is longer than the major
     /// allele, and set the adjacent dlln threshold to 0.39.
-    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub het_refine: bool,
 
     /// Enable primer mismatch-cluster consensus identification and
     /// paralog/off-target routing between amplicut and SSR measurement
-    /// (default: off).
-    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    /// (default: on).
+    #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub primer_cluster_filter: bool,
 
     /// Minimum reads for a mismatch cluster to form a consensus.
@@ -322,10 +322,10 @@ mod tests {
     }
 
     #[test]
-    fn primer_cluster_defaults_off_and_flags_configurable() {
+    fn primer_cluster_defaults_on_and_flags_configurable() {
         let def =
             Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
-        assert!(!def.primer_cluster_filter);
+        assert!(def.primer_cluster_filter);
         assert_eq!(def.primer_cluster_min_reads, 10);
         assert_eq!(def.primer_cluster_consensus_frac, 0.80);
         assert_eq!(def.primer_cluster_signature_frac, 0.80);
@@ -339,6 +339,18 @@ mod tests {
             def.resolved_primer_cluster_output_dir(),
             PathBuf::from("out/primer_cluster")
         );
+        let disabled = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--primer-cluster-filter",
+            "false",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(!disabled.primer_cluster_filter);
         assert_eq!(def.resolved_run_id(), "out");
 
         let custom = Cli::try_parse_from([
@@ -417,7 +429,7 @@ mod tests {
         let on =
             Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
         assert!(on.modal_guard);
-        assert!(!on.het_refine);
+        assert!(on.het_refine);
         assert_eq!(on.modal_margin_per_read, 0.05);
         assert!(on.validate().is_ok());
 
@@ -428,11 +440,11 @@ mod tests {
             "-o",
             "out",
             "--het-refine",
-            "true",
+            "false",
             "in.fastq",
         ])
         .unwrap();
-        assert!(refine.het_refine);
+        assert!(!refine.het_refine);
         assert!(refine.validate().is_ok());
 
         let custom = Cli::try_parse_from([
@@ -469,9 +481,11 @@ mod tests {
     fn catalog_flags_default_and_parse() {
         let def =
             Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
-        assert_eq!(def.flank_discovery, FlankDiscovery::TemplateSsr);
+        assert_eq!(def.flank_discovery, FlankDiscovery::ProdCatalogV1);
         assert_eq!(def.catalog_measure_mode, CatalogMeasureMode::Tract);
-        assert_eq!(def.catalog_gate, CatalogGate::Shadow);
+        assert_eq!(def.catalog_gate, CatalogGate::Hybrid);
+        assert!(def.het_refine);
+        assert!(def.primer_cluster_filter);
         assert!(!def.catalog_branch_flanks);
         assert!(def.catalog_diagnostics.is_none());
         assert_eq!(def.catalog_primer_mode, PrimerMode::Auto);
