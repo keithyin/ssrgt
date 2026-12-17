@@ -359,46 +359,19 @@ struct Accepted {
     row: FlankRow,
 }
 
-const REFINE_MIN_CLUSTER_FRAC: f64 = 0.05;
-const REFINE_MIN_CLUSTER_READS: usize = 3;
-const REFINE_MAX_SHIFT: i64 = 12;
-
 /// Read-feedback flank refinement (replaces per-read length flooring when
-/// `--repeat-normalize` is enabled).
-///
-/// Stage-1 flanks/anchors cut each supported cluster consensus at its
-/// measured interval `[l, r)`.  A canonical repeat tract is located inside
-/// that cut (cyclic-motif runs merged and floored to complete units), giving
-/// boundary offsets `dl = tract_start - l` and `dr = tract_end - r`, weighted
-/// by cluster read support.  Offsets outside `+-REFINE_MAX_SHIFT` are
-/// rejected; if rejected weight is at least half the accepted weight the
-/// region is left unrefined rather than trusting a surviving outlier.
-///
-/// Repeat-tract lengths with less than 12% of the accepted support are
-/// treated as stutter/noise.  When at least two tract lengths are supported
-/// (real length alleles), the support-weighted modal `(dl, dr)` is found
-/// within each tract length, then the outer envelope (`min dl`, `max dr`)
-/// across tract lengths is used so the boundaries bracket both alleles
-/// regardless of their relative read counts.  When only one tract length is
-/// supported, refinement proceeds only if every observation of that tract
-/// length agrees on a single `(dl, dr)` (a uniform frame/annotation shift);
-/// jitter within one tract length is left alone.  Flanks, span and motif
-/// template are then rebuilt from the stored sequence at the adjusted
-/// coordinates, and measurement re-runs on the rebuilt flanks.  `refined`
-/// also records a collapsed-envelope zero-shift decision with nonzero
-/// per-allele offsets, suppressing the legacy per-read normalizer for that
-/// region so both runs stay on the same measurement path.
+/// `--repeat-normalize` is enabled).  The shared boundary algorithm lives in
+/// [`normalize::refine_boundary_from_observations`]; this wrapper supplies the
+/// `prod_v4t_d7` stage-1 anchors, rebuilds flanks from the stored sequence at
+/// adjusted coordinates and records whether the region was refined.
 fn refine_flanks_from_reads(
     clusters: &[Cluster],
     n_reads: usize,
     accepted: &mut [Accepted],
     params: &MeasureParams,
 ) {
-    // Use cleaned per-length cluster consensus sequences weighted by cluster
-    // support rather than raw reads: this keeps the boundary estimate stable
-    // against sequencing-error/stutter tails.
-    let min_cluster =
-        (((n_reads as f64) * REFINE_MIN_CLUSTER_FRAC).ceil() as usize).max(REFINE_MIN_CLUSTER_READS);
+    let min_cluster = (((n_reads as f64) * normalize::REFINE_MIN_CLUSTER_FRAC).ceil() as usize)
+        .max(normalize::REFINE_MIN_CLUSTER_READS);
     let observations: Vec<(&str, u64)> = clusters
         .iter()
         .filter(|c| c.n_group >= min_cluster && !c.consensus.is_empty())
@@ -427,192 +400,20 @@ fn refine_flanks_from_reads(
         } else {
             &rf[..alen_r]
         };
-        let k_l = k_for_anchor(la.chars().count());
-        let k_r = k_for_anchor(ra.chars().count());
-        let pad_sum = (pad_l + pad_r) as i64;
-
-        let mut obs_records: Vec<(usize, i64, i64, u64)> = Vec::new();
-        let mut n_tract: u64 = 0;
-        let mut shift_rejected_weight: u64 = 0;
-        for (sq, weight) in &observations {
-            let lparam = EdlibAlignParam::new(k_l, AlignMode::Infix, AlignTask::Locations);
-            let rparam = EdlibAlignParam::new(k_r, AlignMode::Infix, AlignTask::Locations);
-            let Ok(lres) = edlib_align(la.as_bytes(), sq.as_bytes(), &lparam) else {
-                continue;
-            };
-            let Ok(rres) = edlib_align(ra.as_bytes(), sq.as_bytes(), &rparam) else {
-                continue;
-            };
-            if lres.edit_distance < 0 || rres.edit_distance < 0 {
-                continue;
-            }
-            let locs_l: Vec<(usize, usize)> = lres
-                .locations
-                .iter()
-                .filter(|&&(_, e)| e != usize::MAX)
-                .map(|&(s, e)| (s, e + 1))
-                .collect();
-            let locs_r: Vec<(usize, usize)> = rres
-                .locations
-                .iter()
-                .filter(|&&(_, e)| e != usize::MAX)
-                .map(|&(s, e)| (s, e + 1))
-                .collect();
-            if locs_l.is_empty() || locs_r.is_empty() {
-                continue;
-            }
-            let mut best: Option<(i64, usize, usize)> = None;
-            for &(ls, le) in &locs_l {
-                for &(rs, _re) in &locs_r {
-                    let d = rs as i64 - le as i64 - pad_sum;
-                    if !(0..=MEASURE_MAX_REGION_LEN).contains(&d) {
-                        continue;
-                    }
-                    let cand = (d, ls, rs);
-                    if best.as_ref().is_none_or(|b| cand < *b) {
-                        best = Some(cand);
-                    }
-                }
-            }
-            if best.is_none() {
-                let mut fb: Option<(i64, usize, usize, i64)> = None;
-                for &(ls, le) in &locs_l {
-                    for &(rs, _re) in &locs_r {
-                        let d = rs as i64 - le as i64 - pad_sum;
-                        if !(-20..=MEASURE_MAX_REGION_LEN).contains(&d) {
-                            continue;
-                        }
-                        let cand = (d.abs(), ls, rs, d);
-                        if fb.as_ref().is_none_or(|b| cand < *b) {
-                            fb = Some(cand);
-                        }
-                    }
-                }
-                if let Some((_abs, ls, rs, d)) = fb {
-                    best = Some((d, ls, rs));
-                }
-            }
-            let Some((d, _ls, rs)) = best else {
-                continue;
-            };
-            let r = rs as i64 - pad_r as i64;
-            let l = r - d;
-            if l < 0 || r < 0 || l > r || (r as usize) > sq.len() {
-                continue;
-            }
-            let Some((ts, te)) = normalize::find_canonical_tract(
-                sq.as_bytes(),
-                l,
-                r,
-                &a.motif,
-                a.unit,
-                &params.normalize_cfg,
-            ) else {
-                continue;
-            };
-            let dl = ts as i64 - l;
-            let dr = te as i64 - r;
-            if dl.abs() > REFINE_MAX_SHIFT || dr.abs() > REFINE_MAX_SHIFT {
-                shift_rejected_weight += *weight;
-                continue;
-            }
-            obs_records.push((te - ts, dl, dr, *weight));
-            n_tract += *weight;
-        }
-        if n_tract == 0 {
+        let Some(res) = normalize::refine_boundary_from_observations(
+            la,
+            ra,
+            pad_l,
+            pad_r,
+            &a.motif,
+            a.unit,
+            &observations,
+            &params.normalize_cfg,
+        ) else {
             continue;
-        }
-        // If the bulk of the cluster evidence was rejected because its
-        // canonical tract lies beyond the allowed shift, the surviving
-        // minority is an outlier and must not drive refinement.
-        if shift_rejected_weight.saturating_mul(2) > n_tract {
-            continue;
-        }
-        // Require at least two supported canonical repeat-tract lengths:
-        // boundary ambiguity only matters when alleles actually differ in
-        // repeat length (stutter ladders / anchor jitter share one tract
-        // length and must not move the flank boundary).
-        let mut tl_weights: BTreeMap<usize, u64> = BTreeMap::new();
-        for &(tl, _, _, w) in &obs_records {
-            *tl_weights.entry(tl).or_insert(0) += w;
-        }
-        let min_tl_weight =
-            (((n_tract as f64) * 0.12).ceil() as u64).max(REFINE_MIN_CLUSTER_READS as u64);
-        let supported_tls: Vec<usize> = tl_weights
-            .iter()
-            .filter(|(_, &w)| w >= min_tl_weight)
-            .map(|(&tl, _)| tl)
-            .collect();
-        if supported_tls.is_empty() {
-            continue;
-        }
-        let (dl_star, dr_star, boundary_evidence) = if supported_tls.len() >= 2 {
-            // Distinct supported repeat-tract lengths (real alleles): first
-            // take the support-weighted modal boundary offset within each
-            // tract length (so a low-support stutter/intermediate cluster
-            // cannot pull the boundary), then take the outer envelope across
-            // tract lengths so both alleles are bracketed independent of
-            // their relative read counts.
-            let mut per_tl: BTreeMap<usize, BTreeMap<(i64, i64), u64>> = BTreeMap::new();
-            for &(tl, dl, dr, w) in &obs_records {
-                if supported_tls.contains(&tl) {
-                    *per_tl.entry(tl).or_default().entry((dl, dr)).or_insert(0) += w;
-                }
-            }
-            if per_tl.is_empty() {
-                continue;
-            }
-            let mut dl_star: Option<i64> = None;
-            let mut dr_star: Option<i64> = None;
-            let mut any_nonzero = false;
-            for modes in per_tl.values() {
-                let Some((&(dl, dr), _)) = modes.iter().max_by(|a, b| {
-                    a.1.cmp(b.1)
-                        .then_with(|| {
-                            (b.0 .0.abs() + b.0 .1.abs()).cmp(&(a.0 .0.abs() + a.0 .1.abs()))
-                        })
-                        .then_with(|| b.0 .0.cmp(&a.0 .0))
-                        .then_with(|| b.0 .1.cmp(&a.0 .1))
-                }) else {
-                    continue;
-                };
-                if dl != 0 || dr != 0 {
-                    any_nonzero = true;
-                }
-                dl_star = Some(dl_star.map_or(dl, |x| x.min(dl)));
-                dr_star = Some(dr_star.map_or(dr, |x| x.max(dr)));
-            }
-            match (dl_star, dr_star) {
-                (Some(dl), Some(dr)) => (dl, dr, any_nonzero),
-                _ => continue,
-            }
-        } else {
-            // Single supported repeat-tract length (homozygous / stutter
-            // ladder / uniform frame offset): use the weighted modal offset
-            // among observations with that tract length, which ignores
-            // stutter tails and anchor-ambiguity jitter.
-            let only_tl = supported_tls[0];
-            let mut dls: BTreeSet<i64> = BTreeSet::new();
-            let mut drs: BTreeSet<i64> = BTreeSet::new();
-            for &(tl, dl, dr, _w) in &obs_records {
-                if tl == only_tl {
-                    dls.insert(dl);
-                    drs.insert(dr);
-                }
-            }
-            // Only a uniform offset across the single-tract-length
-            // observations is a frame/annotation shift (e.g. R3-like
-            // off-by-5 boundaries); spread within one tract length is
-            // stutter/anchor jitter and must not move the flank.
-            if dls.len() != 1 || drs.len() != 1 {
-                continue;
-            }
-            let dl = *dls.iter().next().unwrap();
-            let dr = *drs.iter().next().unwrap();
-            (dl, dr, dl != 0 || dr != 0)
         };
-        let new_ms = a.ms as i64 + dl_star;
-        let new_me = a.me as i64 + dr_star;
+        let new_ms = a.ms as i64 + res.dl;
+        let new_me = a.me as i64 + res.dr;
         if new_ms < FLANK_LEN as i64
             || new_me <= new_ms
             || new_me as usize + FLANK_LEN > a.flank_seq.len()
@@ -622,14 +423,7 @@ fn refine_flanks_from_reads(
         let new_ms = new_ms as usize;
         let new_me = new_me as usize;
         if new_ms == a.ms && new_me == a.me {
-            // The outer envelope can collapse to the original boundary even
-            // though individual alleles showed shifted boundaries (e.g. the
-            // original already spanned the longer allele and the shorter one
-            // is trimmed).  That is still positive read-feedback evidence,
-            // so skip the legacy per-read normalizer to keep the two runs on
-            // the same measurement path.  A truly zero-offset homozygous
-            // decision keeps the legacy fallback.
-            if boundary_evidence {
+            if res.boundary_evidence {
                 a.refined = true;
             }
             continue;
@@ -837,6 +631,22 @@ fn cluster_reads_exact(reads: &[String]) -> (usize, Vec<Cluster>) {
         }
     }
     (mode_len, clusters)
+}
+
+/// Build the same read-feedback observations used by `prod_v4t_d7` flank
+/// refinement: consensus sequence and read weight of each supported
+/// exact-length cluster.  Shared by the `mode` measurement path so both
+/// flank-discovery strategies refine boundaries through the same pipeline.
+pub fn cluster_observations(seqs: &[String]) -> Vec<(String, u64)> {
+    let n_reads = seqs.len();
+    let (_mode_len, clusters) = cluster_reads_exact(seqs);
+    let min_cluster = (((n_reads as f64) * normalize::REFINE_MIN_CLUSTER_FRAC).ceil() as usize)
+        .max(normalize::REFINE_MIN_CLUSTER_READS);
+    clusters
+        .into_iter()
+        .filter(|c| c.n_group >= min_cluster && !c.consensus.is_empty())
+        .map(|c| (c.consensus, c.n_group as u64))
+        .collect()
 }
 
 fn choose_ref_cluster(clusters: &[Cluster], v4_template_len: usize) -> usize {

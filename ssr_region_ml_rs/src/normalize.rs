@@ -56,6 +56,11 @@
 //! - Low-depth/degenerate reads with no confident tract automatically fall
 //!   back to the stage-1 measurement.
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use rsedlib::edlib_align;
+use rsedlib::param::{AlignMode, AlignTask, EdlibAlignParam};
+
 use crate::model::SsrHit;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -389,6 +394,221 @@ pub fn find_canonical_tract(
         return None;
     }
     Some((best.a, best.a + best.norm))
+}
+
+/// Minimum support (fraction of reads / absolute reads) for a length cluster
+/// consensus to be used as a read-feedback observation.
+pub const REFINE_MIN_CLUSTER_FRAC: f64 = 0.05;
+pub const REFINE_MIN_CLUSTER_READS: usize = 3;
+/// Maximum allowed flank-boundary shift per side (bp).
+pub const REFINE_MAX_SHIFT: i64 = 12;
+const REFINE_MAX_REGION_LEN: i64 = 1500;
+const REFINE_MIN_TRACT_FRAC: f64 = 0.12;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoundaryRefinement {
+    pub dl: i64,
+    pub dr: i64,
+    /// True when at least one supported allele reported a nonzero boundary
+    /// offset (even if the outer envelope collapses to the original bounds).
+    pub boundary_evidence: bool,
+}
+
+fn refine_k_for_anchor(anchor_len: usize) -> i32 {
+    ((0.25 * anchor_len as f64).round_ties_even() as i32).max(1)
+}
+
+/// Read-feedback SSR flank boundary refinement (shared by `mode` and
+/// `prod_v4t_d7`).
+///
+/// The given stage-1 left/right anchors cut each supported cluster consensus
+/// at its measured interval `[l, r)`.  A canonical repeat tract is located in
+/// that cut via [`find_canonical_tract`], yielding boundary offsets
+/// `dl = tract_start - l` and `dr = tract_end - r` weighted by cluster read
+/// support.  Offsets beyond `+-REFINE_MAX_SHIFT` are rejected; if rejected
+/// weight is at least half the accepted weight the region is left unrefined.
+///
+/// Repeat-tract lengths below `REFINE_MIN_TRACT_FRAC` of accepted support are
+/// treated as stutter/noise.  With >= 2 supported tract lengths the modal
+/// `(dl, dr)` within each tract length is found and the outer envelope
+/// (`min dl`, `max dr`) across alleles is returned so boundaries bracket both
+/// alleles regardless of read-count imbalance.  With one supported tract
+/// length, refinement proceeds only if all its observations agree on a single
+/// uniform `(dl, dr)`.
+pub fn refine_boundary_from_observations(
+    left_anchor: &str,
+    right_anchor: &str,
+    pad_l: usize,
+    pad_r: usize,
+    motifs: &str,
+    unit: usize,
+    observations: &[(&str, u64)],
+    cfg: &NormalizeConfig,
+) -> Option<BoundaryRefinement> {
+    if observations.is_empty() || left_anchor.is_empty() || right_anchor.is_empty() {
+        return None;
+    }
+    let k_l = refine_k_for_anchor(left_anchor.chars().count());
+    let k_r = refine_k_for_anchor(right_anchor.chars().count());
+    let pad_sum = (pad_l + pad_r) as i64;
+
+    let mut obs_records: Vec<(usize, i64, i64, u64)> = Vec::new();
+    let mut n_tract: u64 = 0;
+    let mut shift_rejected_weight: u64 = 0;
+    for &(sq, weight) in observations {
+        let lparam = EdlibAlignParam::new(k_l, AlignMode::Infix, AlignTask::Locations);
+        let rparam = EdlibAlignParam::new(k_r, AlignMode::Infix, AlignTask::Locations);
+        let Ok(lres) = edlib_align(left_anchor.as_bytes(), sq.as_bytes(), &lparam) else {
+            continue;
+        };
+        let Ok(rres) = edlib_align(right_anchor.as_bytes(), sq.as_bytes(), &rparam) else {
+            continue;
+        };
+        if lres.edit_distance < 0 || rres.edit_distance < 0 {
+            continue;
+        }
+        let locs_l: Vec<(usize, usize)> = lres
+            .locations
+            .iter()
+            .filter(|&&(_, e)| e != usize::MAX)
+            .map(|&(s, e)| (s, e + 1))
+            .collect();
+        let locs_r: Vec<(usize, usize)> = rres
+            .locations
+            .iter()
+            .filter(|&&(_, e)| e != usize::MAX)
+            .map(|&(s, e)| (s, e + 1))
+            .collect();
+        if locs_l.is_empty() || locs_r.is_empty() {
+            continue;
+        }
+        let mut best: Option<(i64, usize, usize)> = None;
+        for &(ls, le) in &locs_l {
+            for &(rs, _re) in &locs_r {
+                let d = rs as i64 - le as i64 - pad_sum;
+                if !(0..=REFINE_MAX_REGION_LEN).contains(&d) {
+                    continue;
+                }
+                let cand = (d, ls, rs);
+                if best.as_ref().is_none_or(|b| cand < *b) {
+                    best = Some(cand);
+                }
+            }
+        }
+        if best.is_none() {
+            let mut fb: Option<(i64, usize, usize, i64)> = None;
+            for &(ls, le) in &locs_l {
+                for &(rs, _re) in &locs_r {
+                    let d = rs as i64 - le as i64 - pad_sum;
+                    if !(-20..=REFINE_MAX_REGION_LEN).contains(&d) {
+                        continue;
+                    }
+                    let cand = (d.abs(), ls, rs, d);
+                    if fb.as_ref().is_none_or(|b| cand < *b) {
+                        fb = Some(cand);
+                    }
+                }
+            }
+            if let Some((_abs, ls, rs, d)) = fb {
+                best = Some((d, ls, rs));
+            }
+        }
+        let Some((d, _ls, rs)) = best else {
+            continue;
+        };
+        let r = rs as i64 - pad_r as i64;
+        let l = r - d;
+        if l < 0 || r < 0 || l > r || (r as usize) > sq.len() {
+            continue;
+        }
+        let Some((ts, te)) = find_canonical_tract(sq.as_bytes(), l, r, motifs, unit, cfg) else {
+            continue;
+        };
+        let dl = ts as i64 - l;
+        let dr = te as i64 - r;
+        if dl.abs() > REFINE_MAX_SHIFT || dr.abs() > REFINE_MAX_SHIFT {
+            shift_rejected_weight += weight;
+            continue;
+        }
+        obs_records.push((te - ts, dl, dr, weight));
+        n_tract += weight;
+    }
+    if n_tract == 0 {
+        return None;
+    }
+    if shift_rejected_weight.saturating_mul(2) > n_tract {
+        return None;
+    }
+    let mut tl_weights: BTreeMap<usize, u64> = BTreeMap::new();
+    for &(tl, _, _, w) in &obs_records {
+        *tl_weights.entry(tl).or_insert(0) += w;
+    }
+    let min_tl_weight = (((n_tract as f64) * REFINE_MIN_TRACT_FRAC).ceil() as u64)
+        .max(REFINE_MIN_CLUSTER_READS as u64);
+    let supported_tls: Vec<usize> = tl_weights
+        .iter()
+        .filter(|(_, &w)| w >= min_tl_weight)
+        .map(|(&tl, _)| tl)
+        .collect();
+    if supported_tls.is_empty() {
+        return None;
+    }
+    let (dl_star, dr_star, boundary_evidence) = if supported_tls.len() >= 2 {
+        let mut per_tl: BTreeMap<usize, BTreeMap<(i64, i64), u64>> = BTreeMap::new();
+        for &(tl, dl, dr, w) in &obs_records {
+            if supported_tls.contains(&tl) {
+                *per_tl.entry(tl).or_default().entry((dl, dr)).or_insert(0) += w;
+            }
+        }
+        if per_tl.is_empty() {
+            return None;
+        }
+        let mut dl_star: Option<i64> = None;
+        let mut dr_star: Option<i64> = None;
+        let mut any_nonzero = false;
+        for modes in per_tl.values() {
+            let Some((&(dl, dr), _)) = modes.iter().max_by(|a, b| {
+                a.1.cmp(b.1)
+                    .then_with(|| {
+                        (b.0 .0.abs() + b.0 .1.abs()).cmp(&(a.0 .0.abs() + a.0 .1.abs()))
+                    })
+                    .then_with(|| b.0 .0.cmp(&a.0 .0))
+                    .then_with(|| b.0 .1.cmp(&a.0 .1))
+            }) else {
+                continue;
+            };
+            if dl != 0 || dr != 0 {
+                any_nonzero = true;
+            }
+            dl_star = Some(dl_star.map_or(dl, |x| x.min(dl)));
+            dr_star = Some(dr_star.map_or(dr, |x| x.max(dr)));
+        }
+        match (dl_star, dr_star) {
+            (Some(dl), Some(dr)) => (dl, dr, any_nonzero),
+            _ => return None,
+        }
+    } else {
+        let only_tl = supported_tls[0];
+        let mut dls: BTreeSet<i64> = BTreeSet::new();
+        let mut drs: BTreeSet<i64> = BTreeSet::new();
+        for &(tl, dl, dr, _w) in &obs_records {
+            if tl == only_tl {
+                dls.insert(dl);
+                drs.insert(dr);
+            }
+        }
+        if dls.len() != 1 || drs.len() != 1 {
+            return None;
+        }
+        let dl = *dls.iter().next().unwrap();
+        let dr = *drs.iter().next().unwrap();
+        (dl, dr, dl != 0 || dr != 0)
+    };
+    Some(BoundaryRefinement {
+        dl: dl_star,
+        dr: dr_star,
+        boundary_evidence,
+    })
 }
 
 /// Normalize the measured SSR region length for one read.

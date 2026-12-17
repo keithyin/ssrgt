@@ -112,22 +112,44 @@ pub fn build_region_specs(
         });
     }
 
+    finalize_region_specs(
+        template,
+        &regions
+            .iter()
+            .map(|rg| (rg.start, rg.end, rg.motifs.clone(), rg.unit, false))
+            .collect::<Vec<_>>(),
+        params,
+    )
+    .0
+}
+
+/// Build `RegionSpec`s (anchors/pads/modes) from explicit region boundaries.
+/// The boolean per input region records whether it was refined by read-feedback
+/// flank refinement; it is returned aligned with the emitted specs.
+fn finalize_region_specs(
+    template: &str,
+    regions: &[(usize, usize, String, usize, bool)],
+    params: &MeasureParams,
+) -> (Vec<RegionSpec>, Vec<bool>) {
     let t_len = template.len();
     let mut specs = Vec::new();
-    for (j, rg) in regions.iter().enumerate() {
-        let prev_e = if j > 0 { regions[j - 1].end } else { 0 };
+    let mut flags = Vec::new();
+    for (j, (start, end, motifs, unit, refined)) in regions.iter().enumerate() {
+        let prev_e = if j > 0 { regions[j - 1].1 } else { 0 };
         let next_s = if j + 1 < regions.len() {
-            regions[j + 1].start
+            regions[j + 1].0
         } else {
             t_len
         };
-        let avail_l = rg.start.saturating_sub(prev_e);
-        let avail_r = next_s.saturating_sub(rg.end);
+        let start = *start;
+        let end = *end;
+        let avail_l = start.saturating_sub(prev_e);
+        let avail_r = next_s.saturating_sub(end);
         let pad_l = avail_l.saturating_sub(params.min_anchor).min(params.pad);
         let pad_r = avail_r.saturating_sub(params.min_anchor).min(params.pad);
-        let l_end_t = rg.start.saturating_sub(pad_l);
+        let l_end_t = start.saturating_sub(pad_l);
         let l_start_t = l_end_t.saturating_sub(params.anchor_len).max(prev_e);
-        let r_start_t = rg.end.saturating_add(pad_r);
+        let r_start_t = end.saturating_add(pad_r);
         let r_end_t = r_start_t.saturating_add(params.anchor_len).min(next_s);
         let la = template_slice(template, l_start_t, l_end_t);
         let ra = template_slice(template, r_start_t, r_end_t);
@@ -152,11 +174,11 @@ pub fn build_region_specs(
         };
         specs.push(RegionSpec {
             idx: specs.len(),
-            start: rg.start,
-            end: rg.end,
-            span: rg.end - rg.start,
-            motifs: rg.motifs.clone(),
-            unit: rg.unit,
+            start,
+            end,
+            span: end - start,
+            motifs: motifs.clone(),
+            unit: *unit,
             left_anchor: la,
             right_anchor: ra,
             left_mode,
@@ -166,8 +188,79 @@ pub fn build_region_specs(
             l_start_t,
             r_start_t,
         });
+        flags.push(*refined);
     }
-    specs
+    (specs, flags)
+}
+
+/// Read-feedback flank refinement for `mode` regions, mirroring the
+/// `prod_v4t_d7` algorithm through the shared
+/// [`normalize::refine_boundary_from_observations`] helper and the same
+/// exact-length cluster observations.
+fn refine_mode_specs(
+    template: &str,
+    specs: Vec<RegionSpec>,
+    seqs: &[String],
+    params: &MeasureParams,
+) -> (Vec<RegionSpec>, Vec<bool>) {
+    let observations_owned = crate::flank::cluster_observations(seqs);
+    let observations: Vec<(&str, u64)> = observations_owned
+        .iter()
+        .map(|(s, w)| (s.as_str(), *w))
+        .collect();
+    if observations.is_empty() {
+        let n = specs.len();
+        return (specs, vec![false; n]);
+    }
+    let mut regions: Vec<(usize, usize, String, usize, bool)> = Vec::with_capacity(specs.len());
+    let mut any_moved = false;
+    for (i, sp) in specs.iter().enumerate() {
+        let mut start = sp.start;
+        let mut end = sp.end;
+        let mut refined = false;
+        if sp.left_mode == AnchorMode::Anchor && sp.right_mode == AnchorMode::Anchor {
+            if let Some(res) = normalize::refine_boundary_from_observations(
+                &sp.left_anchor,
+                &sp.right_anchor,
+                sp.pad_l,
+                sp.pad_r,
+                &sp.motifs,
+                sp.unit,
+                &observations,
+                &params.normalize_cfg,
+            ) {
+                let new_start = sp.start as i64 + res.dl;
+                let new_end = sp.end as i64 + res.dr;
+                let prev_end = if i > 0 { specs[i - 1].end } else { 0 };
+                let next_start = if i + 1 < specs.len() {
+                    specs[i + 1].start
+                } else {
+                    template.len()
+                };
+                if new_start >= prev_end as i64
+                    && new_end > new_start
+                    && new_end <= next_start as i64
+                    && (new_end as usize) <= template.len()
+                {
+                    if new_start as usize != sp.start || new_end as usize != sp.end {
+                        start = new_start as usize;
+                        end = new_end as usize;
+                        refined = true;
+                        any_moved = true;
+                    } else if res.boundary_evidence {
+                        refined = true;
+                    }
+                }
+            }
+        }
+        regions.push((start, end, sp.motifs.clone(), sp.unit, refined));
+    }
+    if any_moved {
+        finalize_region_specs(template, &regions, params)
+    } else {
+        let flags = regions.iter().map(|r| r.4).collect();
+        (specs, flags)
+    }
 }
 
 fn find_best(
@@ -238,16 +331,24 @@ pub fn measure_locus(
     if seqs.is_empty() || template.is_empty() {
         return out;
     }
-    let specs = build_region_specs(template, hits, params);
+    let mut specs = build_region_specs(template, hits, params);
     if specs.is_empty() {
         return out;
+    }
+    let mut refined_flags = vec![false; specs.len()];
+    if params.repeat_normalize {
+        let (refined_specs, flags) = refine_mode_specs(template, specs, seqs, params);
+        specs = refined_specs;
+        refined_flags = flags;
     }
     let t_len = template.len();
     let region_confident: Vec<bool> = if params.repeat_normalize {
         specs
             .iter()
-            .map(|sp| {
-                sp.unit > 0
+            .enumerate()
+            .map(|(i, sp)| {
+                !refined_flags.get(i).copied().unwrap_or(false)
+                    && sp.unit > 0
                     && sp.span.is_multiple_of(sp.unit)
                     && normalize::template_region_purity(
                         template.as_bytes(),
@@ -693,24 +794,19 @@ mod tests {
         assert_eq!(on.regions.len(), off.regions.len());
         let mut any_changed = false;
         for (go, gr) in on.regions.iter().zip(off.regions.iter()) {
-            assert_eq!(go.spec, gr.spec);
-            assert_eq!(go.k_left, gr.k_left);
-            assert_eq!(go.k_right, gr.k_right);
-            assert_eq!(go.counts_raw, gr.counts_raw);
-            assert_eq!(go.counts_ext, gr.counts_ext);
-            assert_eq!(go.n_missing, gr.n_missing);
             assert_eq!(go.counts, go.counts_adj);
+            assert_eq!(go.n_missing, gr.n_missing);
             assert_eq!(
                 go.counts_adj.values().sum::<u64>(),
                 go.counts_raw.values().sum::<u64>()
             );
-            if go.counts_adj != gr.counts_adj {
+            if go.spec != gr.spec || go.counts_adj != gr.counts_adj {
                 any_changed = true;
             }
         }
         assert!(
             any_changed,
-            "normalization should alter real_S18__PM40F counts"
+            "read-feedback flank refinement should alter real_S18__PM40F measurement"
         );
         let on_vec_sum: u64 = on.vec_counts.values().sum();
         let off_vec_sum: u64 = off.vec_counts.values().sum();
