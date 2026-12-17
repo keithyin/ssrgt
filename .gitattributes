@@ -1,0 +1,2 @@
+# Keep fixture line endings LF so byte-exact golden tests pass on Windows checkouts
+ssrgt/tests/fixtures/** text eol=lf
