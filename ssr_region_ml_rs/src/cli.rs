@@ -67,6 +67,60 @@ pub struct Cli {
     #[arg(long, value_name = "F64", default_value_t = 0.05)]
     pub modal_margin_per_read: f64,
 
+    /// Enable het-pair modal refinement (default: off). Applies to both
+    /// flank-discovery strategies: snap selected het alleles upward to a
+    /// higher-support allele within one repeat unit when the per-read
+    /// log-likelihood loss is <= 0.10, relax the adjacent minor-fraction
+    /// threshold to 0.25 when the minor allele is longer than the major
+    /// allele, and set the adjacent dlln threshold to 0.39.
+    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    pub het_refine: bool,
+
+    /// Enable primer mismatch-cluster consensus identification and
+    /// paralog/off-target routing between amplicut and SSR measurement
+    /// (default: off).
+    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    pub primer_cluster_filter: bool,
+
+    /// Minimum reads for a mismatch cluster to form a consensus.
+    #[arg(long, value_name = "USIZE", default_value_t = 10)]
+    pub primer_cluster_min_reads: usize,
+
+    /// Minimum dominant-consensus read fraction for a mismatch cluster.
+    #[arg(long, value_name = "F64", default_value_t = 0.80)]
+    pub primer_cluster_consensus_frac: f64,
+
+    /// Minimum same-signature read fraction for a mismatch cluster.
+    #[arg(long, value_name = "F64", default_value_t = 0.80)]
+    pub primer_cluster_signature_frac: f64,
+
+    /// Non-SSR identity threshold for paralog/off-target divergence.
+    #[arg(long, value_name = "F64", default_value_t = 0.90)]
+    pub primer_cluster_paralog_identity: f64,
+
+    /// Non-SSR identity threshold for candidate homologous alleles.
+    #[arg(long, value_name = "F64", default_value_t = 0.95)]
+    pub primer_cluster_allele_identity: f64,
+
+    /// Cross-sample presence threshold for paralog/off-target routing.
+    #[arg(long, value_name = "F64", default_value_t = 0.80)]
+    pub primer_cluster_cross_sample_presence: f64,
+
+    /// Output directory for primer-cluster tables, consensus FASTA, filtered
+    /// and off-target FASTQs and QC JSON (default: `<out_dir>/primer_cluster`).
+    #[arg(long, value_name = "DIR")]
+    pub primer_cluster_output_dir: Option<PathBuf>,
+
+    /// Keep REVIEW/UNKNOWN mismatch clusters in main locus SSR genotyping
+    /// (default: false, excluded to the review list).
+    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    pub primer_cluster_review_in_genotyping: bool,
+
+    /// Run label written to primer-cluster outputs (default: derived from
+    /// `<out_dir>` basename with a leading `run_` stripped).
+    #[arg(long, value_name = "ID")]
+    pub run_id: Option<String>,
+
     /// Barcode FASTQ file(s) and/or directories (top level `.fastq` only).
     #[arg(required = true, value_name = "INPUT")]
     pub inputs: Vec<PathBuf>,
@@ -103,7 +157,70 @@ impl Cli {
                 self.modal_margin_per_read
             );
         }
+        if self.primer_cluster_min_reads == 0 {
+            bail!("invalid --primer-cluster-min-reads: 0 (must be >= 1)");
+        }
+        for (name, value) in [
+            (
+                "--primer-cluster-consensus-frac",
+                self.primer_cluster_consensus_frac,
+            ),
+            (
+                "--primer-cluster-signature-frac",
+                self.primer_cluster_signature_frac,
+            ),
+            (
+                "--primer-cluster-paralog-identity",
+                self.primer_cluster_paralog_identity,
+            ),
+            (
+                "--primer-cluster-allele-identity",
+                self.primer_cluster_allele_identity,
+            ),
+            (
+                "--primer-cluster-cross-sample-presence",
+                self.primer_cluster_cross_sample_presence,
+            ),
+        ] {
+            if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                bail!("invalid {name}: {value} (must be finite and in [0, 1])");
+            }
+        }
         Ok(())
+    }
+
+    /// Builds primer-cluster stage parameters from CLI flags.
+    pub fn primer_cluster_params(&self) -> crate::primer_cluster::PrimerClusterParams {
+        crate::primer_cluster::PrimerClusterParams {
+            min_reads: self.primer_cluster_min_reads,
+            consensus_frac: self.primer_cluster_consensus_frac,
+            signature_frac: self.primer_cluster_signature_frac,
+            paralog_identity: self.primer_cluster_paralog_identity,
+            allele_identity: self.primer_cluster_allele_identity,
+            cross_sample_presence: self.primer_cluster_cross_sample_presence,
+            review_in_genotyping: self.primer_cluster_review_in_genotyping,
+        }
+    }
+
+    /// Resolves the primer-cluster output directory (`<out_dir>/primer_cluster`
+    /// by default).
+    pub fn resolved_primer_cluster_output_dir(&self) -> PathBuf {
+        self.primer_cluster_output_dir
+            .clone()
+            .unwrap_or_else(|| self.out_dir.join("primer_cluster"))
+    }
+
+    /// Run label for primer-cluster outputs.
+    pub fn resolved_run_id(&self) -> String {
+        if let Some(id) = &self.run_id {
+            return id.clone();
+        }
+        self.out_dir
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|name| name.strip_prefix("run_").unwrap_or(name).to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "run".to_string())
     }
 }
 
@@ -138,6 +255,104 @@ mod tests {
     }
 
     #[test]
+    fn primer_cluster_defaults_off_and_flags_configurable() {
+        let def = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(!def.primer_cluster_filter);
+        assert_eq!(def.primer_cluster_min_reads, 10);
+        assert_eq!(def.primer_cluster_consensus_frac, 0.80);
+        assert_eq!(def.primer_cluster_signature_frac, 0.80);
+        assert_eq!(def.primer_cluster_paralog_identity, 0.90);
+        assert_eq!(def.primer_cluster_allele_identity, 0.95);
+        assert_eq!(def.primer_cluster_cross_sample_presence, 0.80);
+        assert!(def.primer_cluster_output_dir.is_none());
+        assert!(!def.primer_cluster_review_in_genotyping);
+        assert!(def.validate().is_ok());
+        assert_eq!(
+            def.resolved_primer_cluster_output_dir(),
+            PathBuf::from("out/primer_cluster")
+        );
+        assert_eq!(def.resolved_run_id(), "out");
+
+        let custom = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--primer-cluster-filter",
+            "true",
+            "--primer-cluster-min-reads",
+            "5",
+            "--primer-cluster-consensus-frac",
+            "0.7",
+            "--primer-cluster-signature-frac",
+            "0.75",
+            "--primer-cluster-paralog-identity",
+            "0.85",
+            "--primer-cluster-allele-identity",
+            "0.97",
+            "--primer-cluster-cross-sample-presence",
+            "0.6",
+            "--primer-cluster-output-dir",
+            "pc_out",
+            "--primer-cluster-review-in-genotyping",
+            "true",
+            "--run-id",
+            "run42",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(custom.primer_cluster_filter);
+        assert!(custom.validate().is_ok());
+        let p = custom.primer_cluster_params();
+        assert_eq!(p.min_reads, 5);
+        assert_eq!(p.consensus_frac, 0.7);
+        assert_eq!(p.signature_frac, 0.75);
+        assert_eq!(p.paralog_identity, 0.85);
+        assert_eq!(p.allele_identity, 0.97);
+        assert_eq!(p.cross_sample_presence, 0.6);
+        assert!(p.review_in_genotyping);
+        assert_eq!(
+            custom.resolved_primer_cluster_output_dir(),
+            PathBuf::from("pc_out")
+        );
+        assert_eq!(custom.resolved_run_id(), "run42");
+
+        let bad = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--primer-cluster-consensus-frac",
+            "1.5",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(bad.validate().is_err());
+        let bad_min = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--primer-cluster-min-reads",
+            "0",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(bad_min.validate().is_err());
+    }
+
+    #[test]
     fn modal_guard_defaults_on_and_can_be_configured() {
         let on = Cli::try_parse_from([
             "ssr_region_ml_rs",
@@ -149,8 +364,23 @@ mod tests {
         ])
         .unwrap();
         assert!(on.modal_guard);
+        assert!(!on.het_refine);
         assert_eq!(on.modal_margin_per_read, 0.05);
         assert!(on.validate().is_ok());
+
+        let refine = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--het-refine",
+            "true",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(refine.het_refine);
+        assert!(refine.validate().is_ok());
 
         let custom = Cli::try_parse_from([
             "ssr_region_ml_rs",

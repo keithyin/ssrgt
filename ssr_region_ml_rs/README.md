@@ -16,6 +16,8 @@ ssr_region_ml_rs -p primers.csv -o out_dir --diagnostics diag.jsonl input.fastq
 ssr_region_ml_rs -p primers.csv -o out_dir --flank-discovery prod_v4t_d7 input.fastq
 ssr_region_ml_rs -p primers.csv -o out_dir --repeat-normalize false input.fastq
 ssr_region_ml_rs -p primers.csv -o out_dir --modal-guard false input.fastq
+ssr_region_ml_rs -p primers.csv -o out_dir --primer-cluster-filter true input.fastq
+ssr_region_ml_rs -p primers.csv -o out_dir --het-refine true input.fastq
 ```
 
 - `-p/--primers`: wide (`forward_name,forward_seq,reverse_name,reverse_seq`) or
@@ -33,8 +35,26 @@ ssr_region_ml_rs -p primers.csv -o out_dir --modal-guard false input.fastq
   only; `prod_v4t_d7` bypasses this measurement path and ignores the flag.
   Use `--repeat-normalize false` to reproduce stage-1 anchor counts.
 - `--modal-guard <BOOL>` / `--modal-margin-per-read <F64>`: hom-region modal
-  fallback guard for `--flank-discovery mode` (default `true`, threshold `0.05`
-  nats/read); see the section below. Ignored by `prod_v4t_d7`.
+  fallback guard (default `true`, threshold `0.05` nats/read); see the section
+  below. Applies to both `mode` and `prod_v4t_d7`.
+- `--primer-cluster-filter <BOOL>`: enable the optional primer mismatch-cluster
+  consensus identification and paralog/off-target routing stage between
+  `amplicut` and SSR measurement (default `false`; see the section below).
+  Stage thresholds: `--primer-cluster-min-reads` (10),
+  `--primer-cluster-consensus-frac` (0.80),
+  `--primer-cluster-signature-frac` (0.80),
+  `--primer-cluster-paralog-identity` (0.90),
+  `--primer-cluster-allele-identity` (0.95),
+  `--primer-cluster-cross-sample-presence` (0.80),
+  `--primer-cluster-output-dir` (default `<out_dir>/primer_cluster`),
+  `--primer-cluster-review-in-genotyping` (default `false`), and `--run-id`
+  (default derived from `<out_dir>` basename with leading `run_` stripped).
+  The primer-cluster output directory obeys the same non-empty/`--force`
+  semantics as the main output directory; with `--force`, only this stage's
+  owned files/directories (`primer_clusters.tsv`, `primer_consensus.fasta`,
+  `primer_cluster_qc.json`, `filtered/`, `offtarget/`, `review/`) are replaced.
+- `--het-refine <BOOL>`: enable het-pair modal refinement (default `false`)
+  for both flank-discovery strategies; see the section below.
 - `--diagnostics`: optional path for a JSON Lines file with per-locus
   measurement histograms (`raw_len_counts`, per-region `counts_adj`,
   `counts_ext`, `counts_raw`, `counts`, and joint `vec_counts`).
@@ -135,8 +155,77 @@ support; ties -> higher hom LL, then smaller allele) and either
 - `(LL_ml - LL_mode) / n <= --modal-margin-per-read` (default `0.05`
   nats/read),
 
-the called hom allele is the mode allele. Disable with `--modal-guard false`;
-`prod_v4t_d7` ignores the flag to preserve its Python-reference parity.
+the called hom allele is the mode allele. Disable with `--modal-guard false`.
+The guard applies to both `mode` and `prod_v4t_d7`.
+
+The CLI genotyping pipeline also supports two het-pair refinements for both
+flank-discovery strategies, gated by `--het-refine true` (default `false`;
+`GenotypeOpts` defaults remain off/legacy):
+
+- `het_mode_guard` / `het_mode_margin_per_read` (default `0.10` nats/read):
+  if a selected het allele lies one repeat unit below a higher-support allele
+  (not the pair's other allele), snap it upward to the support mode and
+  recompute the pair EM when `(LL_pair - LL_snapped) / n <= margin`.
+- `adj_minor_longer` (`0.25` when `--het-refine true`, legacy `0.40`; with
+  `dlln_adj` `0.39`): for adjacent alleles differing by exactly one repeat unit
+  whose minor allele is *longer* than the major allele (cannot be PCR stutter
+  of the major), relax the adjacent minor-fraction cutoff. Shorter minor
+  alleles keep the stricter 0.40 cutoff.
+
+## Primer mismatch-cluster consensus identification and routing
+
+`--primer-cluster-filter true` inserts a stage after `amplicut` and before
+template/SSR measurement. It is off by default so existing behavior and
+`calls.tsv`/`flanks.tsv` formats are unchanged unless explicitly enabled.
+
+- **Per-read primer metadata**: each read's F and R primer ends are re-aligned
+  in the amplicut-normalized orientation. A canonical signature records the
+  edit count and edit details per end (substitution/insertion/deletion,
+  position in primer orientation, and the 3' five-bp window flag), e.g.
+  `F:sub@21:G>T(3p);R:exact`. Filtered/off-target/review FASTQ headers carry
+  `primer=`, `primer_class=`, `edit_count=`, `signature=`, and
+  `edit_positions=` tags; the original read ID is preserved.
+- **Clustering**: within each barcode x primer, reads are grouped by exact vs
+  mismatch signature (`exact`, `m1`, `m2`, ...). `min_reads`,
+  `consensus_frac`, and `signature_frac` gate cluster support.
+- **Reads-level consensus**: the most frequent exact sequence (shorter then
+  lexicographic tie-break) is the backbone; unique sequences are globally
+  aligned with edlib CIGAR and column-majority voted (including deletions and
+  boundary insertions). `consensus_reads` counts reads with global alignment
+  identity >= 0.95 to the consensus.
+- **SSR-aware classification**: each consensus is compared with the main
+  reference (exact cluster if it passes `min_reads`, otherwise the dominant
+  cluster, using up to 8 exact-cluster variant references) with SSR intervals
+  (expanded by a 5 bp boundary margin) and primer zones masked. Features are
+  full `identity_to_main`, `non_ssr_identity`, `non_ssr_diffs`,
+  `non_primer_non_ssr_diffs`, and per-`(primer, signature)` cross-sample
+  presence and ratio distribution computed independently per run (never
+  merged across runs):
+  - `MAIN`: exact-match cluster, retained; `NOISE`: low support / low
+    consensus agreement, excluded to QC; `PARALOG_OFF_TARGET`: non-SSR
+    identity <= `paralog_identity` or non-SSR diffs above allowance
+    (`max(1, floor(0.01 * non_ssr_cols))`), or high cross-sample presence with
+    continuous ratios without allelic segregation, or continuous ratios across
+    >= 2 present loci; excluded to `offtarget/`; `CANDIDATE_ALLELE`: high
+    non-SSR identity, differences confined to primer/SSR with allelic
+    segregation evidence, retained in `filtered/` for normal SSR length
+    genotyping (never directly called het); `REVIEW`: remaining ambiguous
+    clusters, excluded to `review/` unless `review_in_genotyping=true`.
+- **Outputs** (default `<out_dir>/primer_cluster/`):
+  `primer_clusters.tsv` (one row per cluster with FR-1/FR-3/FR-4 fields plus
+  `signature_frac`, `non_ssr_identity`, `non_primer_non_ssr_diffs`,
+  `present_cluster_loci`, `max_ratio`, `allelic_band_fraction`,
+  `total_locus_reads`), `primer_consensus.fasta`, `primer_cluster_qc.json`
+  (parameters, read/cluster/locus counts, per-primer stats, affected loci,
+  signature stats), and `filtered/`, `offtarget/`, `review/` FASTQ
+  directories. With the feature enabled, SSR measurement/genotyping reads
+  `<out_dir>/primer_cluster/filtered/` instead of `<out_dir>/amplicut/`.
+- `calls.tsv`/`flanks.tsv` schemas are unchanged; `calls.tsv.n_reads` reflects
+  the filtered reads sent to measurement. Cross-sample statistics stay within
+  one run. Note: because `NOISE` reads are excluded from every locus, calls
+  near the minor-allele threshold can shift even at loci with no consensus
+  off-target cluster; calibrate thresholds on the target dataset before
+  enabling by default.
 
 ## Fixed pipeline
 
@@ -145,6 +234,8 @@ the called hom allele is the mode allele. Disable with `--modal-guard false`;
    `min_read_q=20`, `min_inner_len=15`, `min_span=50`, `max_span=800`,
    `seed_len=12`, `workers=8`, `batch_size=20000`, `recursive=false`,
    `merge_by_primer=false`, `keep_unmatched=false`, progress disabled.
+   Optionally followed by the primer mismatch-cluster stage above
+   (`--primer-cluster-filter true`, default off).
 2. **Template**: exact sequence counts; candidates with count >=
    `max(5, 0.15 * max_count)`; longest, lexicographic tie-break; most-frequent
    fallback for low depth.
@@ -187,6 +278,7 @@ written.
 | `src/cli.rs` | CLI parsing and argument validation |
 | `src/inputs.rs` | Input expansion, FASTQ reading, primer names |
 | `src/amplicut_stage.rs` | amplicut library adapter |
+| `src/primer_cluster.rs` | Primer mismatch signature/consensus/classification and routing stage |
 | `src/template.rs` | Deterministic template selection |
 | `src/ssr.rs` | hp_tr_finder library adapter and native 0.9-compatible finder |
 | `src/flank.rs` | Flank discovery (`prod_v4t_d7`, `mode` export) and `flanks.tsv` |
@@ -217,6 +309,11 @@ cargo tree
 - `tests/e2e_pipeline.rs` drives synthetic FASTQ/primer inputs through the real
   amplicut, hp_tr_finder and rsedlib libraries and checks `calls.tsv` and
   `flanks.tsv` in both modes.
+- `tests/primer_cluster_e2e.rs` exercises the optional primer-cluster stage on
+  a synthetic fixture covering NOISE, PARALOG_OFF_TARGET, and CANDIDATE_ALLELE
+  routing, filtered/off-target FASTQ counts, QC JSON, candidate retention in
+  SSR genotyping, feature-off parity, and `--force` output-directory
+  semantics.
 - `scripts/gen_panel_data.py` regenerates `src/panel_data.rs` from the
   development-time reference-panel TSVs. `scripts/validate_corn_parity.py`
   runs the full corn job08 two-run parity check into a fresh output directory

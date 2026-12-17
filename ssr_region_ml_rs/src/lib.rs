@@ -9,5 +9,6 @@ pub mod model;
 pub mod normalize;
 pub mod panel_data;
 pub mod pipeline;
+pub mod primer_cluster;
 pub mod ssr;
 pub mod template;

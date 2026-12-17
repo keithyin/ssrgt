@@ -27,6 +27,14 @@ pub struct GenotypeOpts {
     pub max_width: usize,
     pub modal_guard: bool,
     pub modal_margin_per_read: f64,
+    /// Mode-pipeline het allele pair modal guard: snap a het allele upward to
+    /// a higher-support allele within one repeat unit when the per-read
+    /// log-likelihood loss is within `het_mode_margin_per_read`.
+    pub het_mode_guard: bool,
+    pub het_mode_margin_per_read: f64,
+    /// Adjacent-allele minor-fraction threshold when the minor allele is
+    /// longer than the major allele (cannot be PCR stutter of the major).
+    pub adj_minor_longer: f64,
 }
 
 impl Default for GenotypeOpts {
@@ -46,6 +54,9 @@ impl Default for GenotypeOpts {
             max_width: 100,
             modal_guard: true,
             modal_margin_per_read: 0.05,
+            het_mode_guard: false,
+            het_mode_margin_per_read: 0.10,
+            adj_minor_longer: 0.40,
         }
     }
 }
@@ -343,12 +354,96 @@ pub fn call_region(
             ip = p;
         }
     }
-    let best_het_ll = ll[ip];
+    let mut best_het_ll = ll[ip];
     let a_idx = pairs[ip].0;
     let b_idx = pairs[ip].1;
-    let a_val = cands[a_idx];
-    let b_val = cands[b_idx];
-    let wb = w[ip];
+    let mut a_val = cands[a_idx];
+    let mut b_val = cands[b_idx];
+    let mut wb = w[ip];
+    let mut snapped_pair: Option<Vec<[f64; 2]>> = None;
+
+    // Mode-pipeline het-pair modal guard: if a selected het allele sits one
+    // repeat unit below a higher-support allele (and that allele is not the
+    // other member of the pair), snap it upward to the support mode when the
+    // two-allele EM log-likelihood loss is within the per-read margin.
+    if opts.het_mode_guard && unit > 0 && a_val != b_val {
+        let support_keys: Vec<i32> = support.keys().copied().collect();
+        let (mut sa, mut sb) = (a_val, b_val);
+        for _ in 0..3 {
+            let mut changed = false;
+            for which in 0..2 {
+                let x = if which == 0 { sa } else { sb };
+                let other = if which == 0 { sb } else { sa };
+                let mut best_m: Option<i32> = None;
+                let mut best_sup = 0u64;
+                let mut best_dist = usize::MAX;
+                for &y in &support_keys {
+                    let dist = (y - x).unsigned_abs() as usize;
+                    if dist > unit {
+                        continue;
+                    }
+                    let sy = support.get(&y).copied().unwrap_or(0);
+                    if sy > best_sup || (sy == best_sup && dist < best_dist) {
+                        best_sup = sy;
+                        best_dist = dist;
+                        best_m = Some(y);
+                    }
+                }
+                let sx = support.get(&x).copied().unwrap_or(0);
+                if let Some(m) = best_m {
+                    if m != x && m != other && best_sup > sx && m > x {
+                        if which == 0 {
+                            sa = m;
+                        } else {
+                            sb = m;
+                        }
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        if sa != a_val || sb != b_val {
+            let na = sa.min(sb);
+            let nb = sa.max(sb);
+            let pair_cands = [na, nb];
+            let lp = bank.kernel_matrix(unit, &obs_f64, &pair_cands);
+            let mut w2 = 0.5f64;
+            for _ in 0..opts.em_iter {
+                let lw = w2.ln();
+                let l1w = (-w2).ln_1p();
+                let mut num = 0.0f64;
+                for (i, &ci) in cnt.iter().enumerate() {
+                    let a = lw + lp[i][0];
+                    let b = l1w + lp[i][1];
+                    let lm = logaddexp(a, b);
+                    let r = (a - lm).exp();
+                    num += ci * r;
+                }
+                let wn = (num / n).clamp(0.01, 0.99);
+                let d = (wn - w2).abs();
+                w2 = wn;
+                if d < 1e-5 {
+                    break;
+                }
+            }
+            let lw = w2.ln();
+            let l1w = (-w2).ln_1p();
+            let mut ll2 = 0.0f64;
+            for (i, &ci) in cnt.iter().enumerate() {
+                ll2 += ci * logaddexp(lw + lp[i][0], l1w + lp[i][1]);
+            }
+            if (best_het_ll - ll2) / n <= opts.het_mode_margin_per_read {
+                a_val = na;
+                b_val = nb;
+                best_het_ll = ll2;
+                wb = w2;
+                snapped_pair = Some(lp.into_iter().map(|r| [r[0], r[1]]).collect());
+            }
+        }
+    }
 
     let minor_frac = wb.min(1.0 - wb);
     let minor_reads = n * minor_frac;
@@ -357,7 +452,12 @@ pub fn call_region(
     let is_adjacent = (diff as usize) <= unit;
     let mut minor_req = opts.min_minor;
     if is_adjacent {
-        minor_req = minor_req.max(opts.adj_minor);
+        let adj_req = if (diff as usize) == unit && wb > 0.5 {
+            opts.adj_minor_longer
+        } else {
+            opts.adj_minor
+        };
+        minor_req = minor_req.max(adj_req);
     }
     let mut het = lr >= opts.lr_thresh
         && minor_frac >= minor_req
@@ -373,13 +473,20 @@ pub fn call_region(
     }
 
     let mut resp = BTreeMap::new();
+    let final_pair_lp = if let Some(lp) = &snapped_pair {
+        lp.clone()
+    } else {
+        (0..obs.len())
+            .map(|k| [log_p[k][a_idx], log_p[k][b_idx]])
+            .collect()
+    };
     let (alleles_out, zygosity) = if het {
         let log_wa = wb.max(1e-12).ln();
         let log_wb = (1.0 - wb).max(1e-12).ln();
         let phase_thr = opts.phase_conf.ln();
         for (k, &l) in obs.iter().enumerate() {
-            let la = log_p[k][a_idx] + log_wa;
-            let lb = log_p[k][b_idx] + log_wb;
+            let la = final_pair_lp[k][0] + log_wa;
+            let lb = final_pair_lp[k][1] + log_wb;
             let dd = la - lb;
             if dd.abs() >= phase_thr {
                 resp.insert(l, if dd > 0.0 { 0 } else { 1 });
@@ -976,6 +1083,68 @@ mod tests {
             );
             assert_close(rc.w, exp["w"].as_f64().unwrap(), &format!("{name}: w"));
         }
+    }
+
+    #[test]
+    fn het_mode_guard_snaps_shifted_het_allele_to_support_mode() {
+        let bank = GenericBank::embedded();
+        // 20261208 Adaptor-barcode266-2 (S17) PM01F R1 (unit=2, span=54):
+        // ML pair is 34/50 while the histogram mode at the upper allele is 52.
+        let counts = BTreeMap::from([
+            (16, 1u64),
+            (28, 1),
+            (30, 2),
+            (31, 1),
+            (32, 17),
+            (33, 5),
+            (34, 42),
+            (35, 2),
+            (40, 1),
+            (46, 5),
+            (48, 10),
+            (49, 3),
+            (50, 33),
+            (51, 1),
+            (52, 36),
+            (53, 1),
+            (54, 9),
+            (56, 1),
+        ]);
+        let off = GenotypeOpts::default();
+        let rc = call_region(&counts, 2, 54, &bank, &off);
+        assert_eq!(rc.zygosity, Zygosity::Het);
+        assert_eq!(rc.alleles, Some(vec![34, 50]));
+
+        let on = GenotypeOpts {
+            het_mode_guard: true,
+            het_mode_margin_per_read: 0.10,
+            ..GenotypeOpts::default()
+        };
+        let rc = call_region(&counts, 2, 54, &bank, &on);
+        assert_eq!(rc.zygosity, Zygosity::Het);
+        assert_eq!(rc.alleles, Some(vec![34, 52]));
+    }
+
+    #[test]
+    fn adj_minor_longer_allows_longer_adjacent_minor_allele() {
+        let bank = GenericBank::embedded();
+        // 20261208 Adaptor-barcode262-2 (S13) PM21F R0 (unit=2, span=6):
+        // 4bp major (105) and 6bp minor (52, longer than major -> not stutter).
+        let counts = BTreeMap::from([(4, 105u64), (6, 52)]);
+        let off = GenotypeOpts {
+            adj_minor_longer: 0.40,
+            ..GenotypeOpts::default()
+        };
+        let rc = call_region(&counts, 2, 6, &bank, &off);
+        assert_eq!(rc.alleles, Some(vec![4]));
+
+        let on = GenotypeOpts {
+            adj_minor_longer: 0.25,
+            ..GenotypeOpts::default()
+        };
+        let rc = call_region(&counts, 2, 6, &bank, &on);
+        assert_eq!(rc.zygosity, Zygosity::Het);
+        assert_eq!(rc.alleles, Some(vec![4, 6]));
     }
 
     #[test]

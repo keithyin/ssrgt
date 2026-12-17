@@ -18,6 +18,7 @@ use crate::inputs;
 use crate::kernel::GenericBank;
 use crate::measure::{self, MeasureParams};
 use crate::model::{LocusCall, LocusMeasurement};
+use crate::primer_cluster;
 use crate::ssr;
 use crate::template::{self, TemplateParams};
 
@@ -40,6 +41,10 @@ pub fn run(cli: &Cli) -> Result<()> {
 
     prepare_out_dir(cli)?;
 
+    if cli.primer_cluster_filter {
+        primer_cluster::validate_output_dir(&cli.resolved_primer_cluster_output_dir(), cli.force)?;
+    }
+
     let amp = amplicut_stage::run_amplicut(&cli.primers, &barcodes, &cli.out_dir)
         .context("amplicut stage failed")?;
     if amp.primers != loaded_primers {
@@ -51,13 +56,42 @@ pub fn run(cli: &Cli) -> Result<()> {
     }
     let primers = amp.primers;
 
+    let locus_dir = if cli.primer_cluster_filter {
+        let cluster_dir = cli.resolved_primer_cluster_output_dir();
+        let params = cli.primer_cluster_params();
+        let run_label = cli.resolved_run_id();
+        let pc = primer_cluster::run(
+            &cli.primers,
+            &amp.dir,
+            &barcodes,
+            &primers,
+            &cluster_dir,
+            &run_label,
+            &params,
+            cli.force,
+        )
+        .context("primer-cluster stage failed")?;
+        log::info!(
+            "primer-cluster stage done: total={} main={} candidate={} offtarget={} noise={} review={}",
+            pc.total_reads,
+            pc.main_reads,
+            pc.candidate_reads,
+            pc.offtarget_reads,
+            pc.noise_reads,
+            pc.review_reads
+        );
+        pc.filtered_dir
+    } else {
+        amp.dir.clone()
+    };
+
     let mut tasks = Vec::with_capacity(barcodes.len() * primers.len());
     for bc in &barcodes {
         for primer in &primers {
             tasks.push(LocusTask {
                 barcode: bc.barcode.clone(),
                 primer: primer.clone(),
-                path: locus_fastq(&amp.dir, &bc.barcode, primer),
+                path: locus_fastq(&locus_dir, &bc.barcode, primer),
             });
         }
     }
@@ -90,10 +124,11 @@ pub fn run(cli: &Cli) -> Result<()> {
 
     log::info!("calling genotypes");
     let opts = GenotypeOpts {
-        // The guard targets the mode pipeline's panel-edge kernel pathology;
-        // prod_v4t_d7 keeps its Python-reference parity behavior.
-        modal_guard: cli.modal_guard && matches!(cli.flank_discovery, FlankDiscovery::Mode),
+        modal_guard: cli.modal_guard,
         modal_margin_per_read: cli.modal_margin_per_read,
+        het_mode_guard: cli.het_refine,
+        adj_minor_longer: if cli.het_refine { 0.25 } else { 0.40 },
+        dlln_adj: Some(if cli.het_refine { 0.39 } else { 0.40 }),
         ..GenotypeOpts::default()
     };
     let calls: Vec<LocusCall> = measurements

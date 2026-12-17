@@ -8,3 +8,4 @@ __pycache__/
 /trgt/target
 /pipeline
 /.vscode
+/.claude/worktrees
