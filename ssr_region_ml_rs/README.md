@@ -15,6 +15,7 @@ ssr_region_ml_rs -p primers.csv -o existing_nonempty_dir --force input.fastq
 ssr_region_ml_rs -p primers.csv -o out_dir --diagnostics diag.jsonl input.fastq
 ssr_region_ml_rs -p primers.csv -o out_dir --flank-discovery prod_v4t_d7 input.fastq
 ssr_region_ml_rs -p primers.csv -o out_dir --repeat-normalize false input.fastq
+ssr_region_ml_rs -p primers.csv -o out_dir --modal-guard false input.fastq
 ```
 
 - `-p/--primers`: wide (`forward_name,forward_seq,reverse_name,reverse_seq`) or
@@ -31,6 +32,9 @@ ssr_region_ml_rs -p primers.csv -o out_dir --repeat-normalize false input.fastq
   boundary normalization (default `true`). Applies to `--flank-discovery mode`
   only; `prod_v4t_d7` bypasses this measurement path and ignores the flag.
   Use `--repeat-normalize false` to reproduce stage-1 anchor counts.
+- `--modal-guard <BOOL>` / `--modal-margin-per-read <F64>`: hom-region modal
+  fallback guard for `--flank-discovery mode` (default `true`, threshold `0.05`
+  nats/read); see the section below. Ignored by `prod_v4t_d7`.
 - `--diagnostics`: optional path for a JSON Lines file with per-locus
   measurement histograms (`raw_len_counts`, per-region `counts_adj`,
   `counts_ext`, `counts_raw`, `counts`, and joint `vec_counts`).
@@ -115,6 +119,25 @@ homopolymer-rich flanks can still act as near-repeats; borderline het/hom
 decisions can flip when normalization sharpens length peaks. The flag is
 ignored by `prod_v4t_d7`, which uses its own measurement path.
 
+## Hom-region modal fallback guard
+
+With `--flank-discovery mode`, homozygous region calls normally take the
+maximum-likelihood panel-kernel allele. At the upper end of the embedded
+panel (e.g. unit 2 stops at copy 25 = 50 bp), larger alleles reuse the clamped
+edge kernel, which can make a lower allele win the likelihood despite the
+histogram mode being higher. The guard only affects the hom branch (het
+calls and het/hom thresholds are unchanged): when the ML best-hom allele
+differs from the grid-snapped histogram mode over the candidate set (highest
+support; ties -> higher hom LL, then smaller allele) and either
+
+- the ML allele copy is inside panel support while the mode allele copy is
+  beyond it (`edge_clamped`), or
+- `(LL_ml - LL_mode) / n <= --modal-margin-per-read` (default `0.05`
+  nats/read),
+
+the called hom allele is the mode allele. Disable with `--modal-guard false`;
+`prod_v4t_d7` ignores the flag to preserve its Python-reference parity.
+
 ## Fixed pipeline
 
 1. **amplicut** (library, no external process): `split_multi=true`,
@@ -148,6 +171,8 @@ ignored by `prod_v4t_d7`, which uses its own measurement path.
    copy interpolation sigma 2.5, tempering 0.8, floor 1e-4.
 7. **Genotyping**: hom/het mixture likelihood with EM; LR >= 30, dlln >= 0.5
    (adjacent 0.4), minor fraction >= 0.15 (adjacent 0.4), minor reads >= 10;
+   hom-region modal fallback guard (`modal_guard=true`,
+   `modal_margin_per_read=0.05`; `edge_clamped` or margin-per-read);
    multi-region read-level phasing with posterior confidence `phase_conf=5`;
    `NO_SSR(whole)` fallback when no SSR regions are found.
 

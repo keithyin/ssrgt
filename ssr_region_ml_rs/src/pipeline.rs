@@ -89,7 +89,13 @@ pub fn run(cli: &Cli) -> Result<()> {
     }
 
     log::info!("calling genotypes");
-    let opts = GenotypeOpts::default();
+    let opts = GenotypeOpts {
+        // The guard targets the mode pipeline's panel-edge kernel pathology;
+        // prod_v4t_d7 keeps its Python-reference parity behavior.
+        modal_guard: cli.modal_guard && matches!(cli.flank_discovery, FlankDiscovery::Mode),
+        modal_margin_per_read: cli.modal_margin_per_read,
+        ..GenotypeOpts::default()
+    };
     let calls: Vec<LocusCall> = measurements
         .par_iter()
         .map_init(GenericBank::embedded, |bank, rec| {

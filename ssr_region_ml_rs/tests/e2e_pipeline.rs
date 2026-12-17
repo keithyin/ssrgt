@@ -116,6 +116,8 @@ fn directory_input_end_to_end_and_force() {
         diagnostics: None,
         flank_discovery: FlankDiscovery::Mode,
         repeat_normalize: true,
+        modal_guard: true,
+        modal_margin_per_read: 0.05,
         inputs: vec![input_dir.clone()],
     };
     pipeline::run(&cli).unwrap();
@@ -207,6 +209,8 @@ fn prod_v4t_d7_end_to_end_on_synthetic_fixture() {
         diagnostics: None,
         flank_discovery: FlankDiscovery::ProdV4tD7,
         repeat_normalize: true,
+        modal_guard: true,
+        modal_margin_per_read: 0.05,
         inputs: vec![input_dir],
     };
     pipeline::run(&cli).unwrap();
@@ -252,6 +256,8 @@ fn explicit_multiple_files_and_duplicate_barcode_error() {
         diagnostics: None,
         flank_discovery: FlankDiscovery::Mode,
         repeat_normalize: true,
+        modal_guard: true,
+        modal_margin_per_read: 0.05,
         inputs: vec![input_dir.join("bc1.fastq"), input_dir.join("bc2.fastq")],
     };
     pipeline::run(&cli).unwrap();
@@ -274,6 +280,8 @@ fn explicit_multiple_files_and_duplicate_barcode_error() {
         diagnostics: None,
         flank_discovery: FlankDiscovery::Mode,
         repeat_normalize: true,
+        modal_guard: true,
+        modal_margin_per_read: 0.05,
         inputs: vec![dup_dir.join("bc1.fastq"), other.join("bc1.fastq")],
     };
     let err = pipeline::run(&bad).unwrap_err().to_string();

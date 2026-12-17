@@ -53,6 +53,20 @@ pub struct Cli {
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub repeat_normalize: bool,
 
+    /// Hom-region modal fallback guard for `--flank-discovery mode` (default:
+    /// on; set false to disable). When the ML best-hom allele differs from the
+    /// grid-snapped histogram mode and either the mode allele lies beyond panel
+    /// copy support while the ML allele is in-range, or the per-read ML
+    /// log-likelihood margin is at most `--modal-margin-per-read`, call the
+    /// mode allele instead. Het calls are unchanged; ignored by prod_v4t_d7.
+    #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
+    pub modal_guard: bool,
+
+    /// Per-read ML log-likelihood margin threshold for the modal fallback
+    /// guard (nats/read, default: 0.05).
+    #[arg(long, value_name = "F64", default_value_t = 0.05)]
+    pub modal_margin_per_read: f64,
+
     /// Barcode FASTQ file(s) and/or directories (top level `.fastq` only).
     #[arg(required = true, value_name = "INPUT")]
     pub inputs: Vec<PathBuf>,
@@ -82,6 +96,12 @@ impl Cli {
                     self.out_dir.display()
                 );
             }
+        }
+        if !self.modal_margin_per_read.is_finite() || self.modal_margin_per_read < 0.0 {
+            bail!(
+                "invalid --modal-margin-per-read: {} (must be finite and >= 0)",
+                self.modal_margin_per_read
+            );
         }
         Ok(())
     }
@@ -115,5 +135,50 @@ mod tests {
         ])
         .unwrap();
         assert!(!off.repeat_normalize);
+    }
+
+    #[test]
+    fn modal_guard_defaults_on_and_can_be_configured() {
+        let on = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(on.modal_guard);
+        assert_eq!(on.modal_margin_per_read, 0.05);
+        assert!(on.validate().is_ok());
+
+        let custom = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--modal-guard",
+            "false",
+            "--modal-margin-per-read",
+            "0.03",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(!custom.modal_guard);
+        assert_eq!(custom.modal_margin_per_read, 0.03);
+
+        let bad = Cli::try_parse_from([
+            "ssr_region_ml_rs",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--modal-margin-per-read",
+            "NaN",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(bad.validate().is_err());
     }
 }

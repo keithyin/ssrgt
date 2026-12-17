@@ -112,7 +112,11 @@ fn main() -> Result<()> {
         flanks.append(&mut rows);
     }
 
-    let opts = GenotypeOpts::default();
+    let opts = GenotypeOpts {
+        // Preserve field-for-field parity with the Python prod_v4t_d7 reference.
+        modal_guard: false,
+        ..GenotypeOpts::default()
+    };
     let calls = measurements
         .par_iter()
         .map_init(GenericBank::embedded, |bank, rec| {

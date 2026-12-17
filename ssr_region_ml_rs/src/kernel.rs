@@ -225,6 +225,20 @@ impl GenericBank {
         out
     }
 
+    /// Effective panel copy number used by the kernel for `(unit, allele_len)`.
+    /// Mirrors the rounding/floor in `logk_for`.
+    pub fn allele_panel_copy(&self, unit: usize, allele_len: i32) -> i32 {
+        let ratio = allele_len as f64 / unit.max(1) as f64;
+        (ratio.round_ties_even() as i32).max(3)
+    }
+
+    /// Inclusive copy-number bounds present in the panel for the resolved unit.
+    pub fn panel_copy_bounds(&self, unit: usize) -> (i32, i32) {
+        let resolved = self.kb.resolve_unit(unit);
+        let cs = &self.kb.copies[&resolved];
+        (cs[0], *cs.last().expect("panel copy list is non-empty"))
+    }
+
     pub fn kernel_matrix(&self, unit: usize, obs_lens: &[f64], alleles: &[i32]) -> Vec<Vec<f64>> {
         let log_eps = EPS.ln();
         let mut mat = vec![vec![0.0; alleles.len()]; obs_lens.len()];

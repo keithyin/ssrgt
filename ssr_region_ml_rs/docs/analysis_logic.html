@@ -842,6 +842,8 @@ logk_out_j = ln p_j</div>
       <tr><td><code>phase_conf</code></td><td>5.0</td><td>读段定相分配的后验置信倍数（ln 阈值）</td></tr>
       <tr><td><code>pair_min_gap</code></td><td>1</td><td>杂合候选对的最小索引间隔</td></tr>
       <tr><td><code>max_width</code></td><td>100</td><td>非网格模式下穷举候选的最大长度宽度</td></tr>
+      <tr><td><code>modal_guard</code></td><td>true</td><td>纯合区域众数回退保护（仅 hom 分支；het 判定不变）</td></tr>
+      <tr><td><code>modal_margin_per_read</code></td><td>0.05</td><td>众数回退的每 read ML 似然差阈值（nats/read）</td></tr>
     </tbody>
   </table>
 

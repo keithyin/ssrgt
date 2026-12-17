@@ -25,6 +25,8 @@ pub struct GenotypeOpts {
     pub phase_conf: f64,
     pub pair_min_gap: usize,
     pub max_width: usize,
+    pub modal_guard: bool,
+    pub modal_margin_per_read: f64,
 }
 
 impl Default for GenotypeOpts {
@@ -42,6 +44,8 @@ impl Default for GenotypeOpts {
             phase_conf: 5.0,
             pair_min_gap: 1,
             max_width: 100,
+            modal_guard: true,
+            modal_margin_per_read: 0.05,
         }
     }
 }
@@ -221,6 +225,40 @@ pub fn call_region(
     let best_hom_ll = hom_ll[ibest_hom];
     let best_hom_a = cands[ibest_hom];
 
+    // Hom-region modal fallback guard. The grid-snapped histogram mode over
+    // the candidate set is the highest-support allele; ties prefer higher hom
+    // LL, then the smaller allele. If the panel-clamped ML best-hom allele
+    // differs from the mode, fall back to the mode when either:
+    //   * edge_clamped: the ML allele is within panel copy support while the
+    //     mode allele lies beyond it (its kernel is a clamped edge kernel), or
+    //   * the per-read ML log-likelihood margin over the mode is <= threshold.
+    // Het calling (decision and allele pair) is unchanged.
+    let mut imode = 0usize;
+    for j in 1..c_count {
+        let sj = support.get(&cands[j]).copied().unwrap_or(0);
+        let si = support.get(&cands[imode]).copied().unwrap_or(0);
+        if sj > si
+            || (sj == si
+                && (hom_ll[j] > hom_ll[imode]
+                    || (hom_ll[j] == hom_ll[imode] && cands[j] < cands[imode])))
+        {
+            imode = j;
+        }
+    }
+    let mode_a = cands[imode];
+    let modal_trigger = if opts.modal_guard && mode_a != best_hom_a {
+        let modal_margin = (best_hom_ll - hom_ll[imode]).max(0.0);
+        let (min_copy, max_copy) = bank.panel_copy_bounds(unit);
+        let ml_copy = bank.allele_panel_copy(unit, best_hom_a);
+        let mode_copy = bank.allele_panel_copy(unit, mode_a);
+        let ml_in_panel = (min_copy..=max_copy).contains(&ml_copy);
+        let mode_in_panel = (min_copy..=max_copy).contains(&mode_copy);
+        let edge_clamped = ml_in_panel && !mode_in_panel;
+        edge_clamped || modal_margin / n <= opts.modal_margin_per_read
+    } else {
+        false
+    };
+
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     for i in 0..c_count {
         for j in (i + opts.pair_min_gap)..c_count {
@@ -229,11 +267,12 @@ pub fn call_region(
     }
 
     if pairs.is_empty() {
+        let called_hom = if modal_trigger { mode_a } else { best_hom_a };
         return RegionCall {
             region_idx: 0,
             motifs: String::new(),
             unit,
-            alleles: Some(vec![best_hom_a]),
+            alleles: Some(vec![called_hom]),
             zygosity: Zygosity::Hom,
             n: n as u64,
             hom_ll: best_hom_ll,
@@ -350,7 +389,8 @@ pub fn call_region(
         out.sort_unstable();
         (out, Zygosity::Het)
     } else {
-        (vec![best_hom_a], Zygosity::Hom)
+        let called_hom = if modal_trigger { mode_a } else { best_hom_a };
+        (vec![called_hom], Zygosity::Hom)
     };
 
     RegionCall {
@@ -845,7 +885,12 @@ mod tests {
     #[test]
     fn region_cases_match_python_golden() {
         let bank = GenericBank::embedded();
-        let opts = GenotypeOpts::default();
+        // Golden fixtures were generated from the Python baseline before the
+        // hom-region modal fallback guard was added.
+        let opts = GenotypeOpts {
+            modal_guard: false,
+            ..GenotypeOpts::default()
+        };
         let data = parse_json("genotype_region_cases.json");
         let cases = data.as_array().unwrap();
         assert!(!cases.is_empty());
@@ -934,6 +979,109 @@ mod tests {
     }
 
     #[test]
+    fn modal_guard_edge_clamped_falls_back_for_s01_pm01f_r1() {
+        let bank = GenericBank::embedded();
+        // 20261213 Adaptor-barcode201-0 PM01F R1 (unit=2, span=52):
+        // ML best-hom is 50bp (copy 25, panel max); mode is 52bp (copy 26,
+        // beyond panel support and clamped to the copy-25 kernel).
+        let counts = BTreeMap::from([
+            (8, 2u64),
+            (10, 1),
+            (44, 2),
+            (46, 7),
+            (48, 20),
+            (49, 3),
+            (50, 67),
+            (51, 4),
+            (52, 85),
+            (53, 3),
+            (54, 10),
+        ]);
+        let off = GenotypeOpts {
+            modal_guard: false,
+            ..GenotypeOpts::default()
+        };
+        let rc = call_region(&counts, 2, 52, &bank, &off);
+        assert_eq!(rc.zygosity, Zygosity::Hom);
+        assert_eq!(rc.best_hom, 50);
+        assert_eq!(rc.alleles, Some(vec![50]));
+
+        let on = GenotypeOpts::default();
+        assert!(on.modal_guard);
+        let rc = call_region(&counts, 2, 52, &bank, &on);
+        assert_eq!(rc.zygosity, Zygosity::Hom);
+        assert_eq!(rc.best_hom, 50);
+        assert_eq!(rc.alleles, Some(vec![52]));
+    }
+
+    #[test]
+    fn modal_guard_margin_threshold_falls_back_only_within_margin() {
+        let bank = GenericBank::embedded();
+        // 20261213 Adaptor-barcode204-0 PM22F R0 (unit=2, span=34):
+        // ML best-hom is 32bp but mode is 30bp; both are in panel support and
+        // the ML margin is ~18.13 nats (~0.046 nats/read).
+        let counts = BTreeMap::from([
+            (20, 1u64),
+            (24, 1),
+            (26, 9),
+            (27, 2),
+            (28, 36),
+            (29, 9),
+            (30, 127),
+            (31, 56),
+            (32, 55),
+            (33, 52),
+            (34, 29),
+            (35, 9),
+            (36, 5),
+            (38, 2),
+            (42, 1),
+            (46, 1),
+            (88, 1),
+            (108, 1),
+        ]);
+        let off = GenotypeOpts {
+            modal_guard: false,
+            ..GenotypeOpts::default()
+        };
+        let rc = call_region(&counts, 2, 34, &bank, &off);
+        assert_eq!(rc.best_hom, 32);
+        assert_eq!(rc.alleles, Some(vec![32]));
+
+        let low = GenotypeOpts {
+            modal_guard: true,
+            modal_margin_per_read: 0.01,
+            ..GenotypeOpts::default()
+        };
+        let rc = call_region(&counts, 2, 34, &bank, &low);
+        assert_eq!(rc.alleles, Some(vec![32]));
+
+        let default = GenotypeOpts::default();
+        let rc = call_region(&counts, 2, 34, &bank, &default);
+        assert_eq!(rc.alleles, Some(vec![30]));
+    }
+
+    #[test]
+    fn modal_guard_does_not_change_het_calls() {
+        let bank = GenericBank::embedded();
+        let counts = BTreeMap::from([(10, 60u64), (11, 1), (12, 55)]);
+        let off = GenotypeOpts {
+            modal_guard: false,
+            ..GenotypeOpts::default()
+        };
+        let on = GenotypeOpts {
+            modal_guard: true,
+            modal_margin_per_read: 1000.0,
+            ..GenotypeOpts::default()
+        };
+        let base = call_region(&counts, 2, 10, &bank, &off);
+        let guarded = call_region(&counts, 2, 10, &bank, &on);
+        assert_eq!(base.zygosity, Zygosity::Het);
+        assert_eq!(guarded.zygosity, Zygosity::Het);
+        assert_eq!(guarded.alleles, base.alleles);
+    }
+
+    #[test]
     fn empty_region_case_defaults() {
         let bank = GenericBank::embedded();
         let opts = GenotypeOpts::default();
@@ -964,7 +1112,12 @@ mod tests {
     #[test]
     fn locus_cases_match_python_golden() {
         let bank = GenericBank::embedded();
-        let opts = GenotypeOpts::default();
+        // Golden fixtures were generated from the Python baseline before the
+        // hom-region modal fallback guard was added.
+        let opts = GenotypeOpts {
+            modal_guard: false,
+            ..GenotypeOpts::default()
+        };
         let data = parse_json("genotype_locus_cases.json");
         let cases = data.as_array().unwrap();
         assert!(!cases.is_empty());
@@ -1023,7 +1176,10 @@ mod tests {
     #[test]
     fn write_calls_tsv_matches_golden_bytes() {
         let bank = GenericBank::embedded();
-        let opts = GenotypeOpts::default();
+        let opts = GenotypeOpts {
+            modal_guard: false,
+            ..GenotypeOpts::default()
+        };
         let data = parse_json("genotype_locus_cases.json");
         let mut recs = Vec::new();
         let mut calls = Vec::new();
