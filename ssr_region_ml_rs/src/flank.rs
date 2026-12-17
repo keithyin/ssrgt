@@ -15,7 +15,9 @@ use anyhow::{Context, Result};
 use rsedlib::edlib_align;
 use rsedlib::param::{AlignMode, AlignTask, CigarFmt, EdlibAlignParam};
 
+use crate::measure::MeasureParams;
 use crate::model::{AnchorMode, LocusMeasurement, RegionMeasurement, RegionSpec, SsrHit};
+use crate::normalize;
 use crate::ssr;
 
 pub const FLANK_COLUMNS: [&str; 37] = [
@@ -344,6 +346,9 @@ struct Accepted {
     span: usize,
     unit: usize,
     motif: String,
+    /// Representative consensus sequence of the repeat region, used for the
+    /// stage-2 template-purity eligibility check.
+    template_region: String,
     row: FlankRow,
 }
 
@@ -990,6 +995,7 @@ fn measure_from_flanks(
     barcode: &str,
     primer: &str,
     accepted: &[Accepted],
+    params: &MeasureParams,
 ) -> LocusMeasurement {
     let mut raw_len_counts: BTreeMap<usize, u64> = BTreeMap::new();
     for s in seqs {
@@ -1025,6 +1031,7 @@ fn measure_from_flanks(
         spec: RegionSpec,
         k_left: i32,
         k_right: i32,
+        normalize_eligible: bool,
         counts_adj: BTreeMap<i32, u64>,
         counts_ext: BTreeMap<i32, u64>,
         counts_raw: BTreeMap<i32, u64>,
@@ -1052,8 +1059,21 @@ fn measure_from_flanks(
         } else {
             &rf[..alen_r]
         };
-        let unit = if row.unit == 0 { 3 } else { row.unit };
+        let raw_unit = row.unit;
+        let unit = if raw_unit == 0 { 3 } else { raw_unit };
         let span = row.span;
+        let template_len = row.template_region.len();
+        let normalize_eligible = params.repeat_normalize
+            && raw_unit > 0
+            && span.is_multiple_of(unit)
+            && template_len > 0
+            && normalize::template_region_purity(
+                row.template_region.as_bytes(),
+                0,
+                template_len,
+                &row.motif,
+                unit,
+            ) >= params.normalize_cfg.min_template_purity;
         let idx = active.len();
         let spec = RegionSpec {
             idx,
@@ -1074,6 +1094,7 @@ fn measure_from_flanks(
         active.push(Active {
             k_left: k_for_anchor(la.chars().count()),
             k_right: k_for_anchor(ra.chars().count()),
+            normalize_eligible,
             spec,
             counts_adj: BTreeMap::new(),
             counts_ext: BTreeMap::new(),
@@ -1167,7 +1188,7 @@ fn measure_from_flanks(
                     best = Some((d, ls, rs));
                 }
             }
-            let Some((d, _ls, _rs)) = best else {
+            let Some((d, _ls, rs)) = best else {
                 rg.n_missing += 1;
                 vals.push(0);
                 ok_all = false;
@@ -1176,11 +1197,26 @@ fn measure_from_flanks(
             let d_i = d as i32;
             let ext = d.max(0) as i32;
             let adj = d.max(0) as i32;
+            let r = rs as i64 - rg.spec.pad_r as i64;
+            let l = r - d;
+            let norm = if rg.normalize_eligible {
+                normalize::normalize_read_len(
+                    sq.as_bytes(),
+                    l,
+                    r,
+                    &rg.spec.motifs,
+                    rg.spec.unit,
+                    &params.normalize_cfg,
+                )
+                .unwrap_or(adj)
+            } else {
+                adj
+            };
             *rg.counts_raw.entry(d_i).or_insert(0) += 1;
             *rg.counts_ext.entry(ext).or_insert(0) += 1;
-            *rg.counts_adj.entry(adj).or_insert(0) += 1;
-            *rg.counts.entry(adj).or_insert(0) += 1;
-            vals.push(adj);
+            *rg.counts_adj.entry(norm).or_insert(0) += 1;
+            *rg.counts.entry(norm).or_insert(0) += 1;
+            vals.push(norm);
         }
         if multi && ok_all {
             *vec_counts.entry(vals).or_insert(0) += 1;
@@ -1209,16 +1245,23 @@ pub fn discover_prod_v4t_d7(
     seqs: &[String],
     barcode: &str,
     primer: &str,
+    params: &MeasureParams,
 ) -> Result<(LocusMeasurement, Vec<FlankRow>)> {
     if seqs.is_empty() {
-        return Ok((measure_from_flanks(seqs, barcode, primer, &[]), Vec::new()));
+        return Ok((
+            measure_from_flanks(seqs, barcode, primer, &[], params),
+            Vec::new(),
+        ));
     }
     let n_reads = seqs.len();
     let v4_template_len = pick_v4_template_len(seqs);
     let (mode_len, mut clusters) = cluster_reads_exact(seqs);
     let _ = mode_len;
     if clusters.is_empty() {
-        return Ok((measure_from_flanks(seqs, barcode, primer, &[]), Vec::new()));
+        return Ok((
+            measure_from_flanks(seqs, barcode, primer, &[], params),
+            Vec::new(),
+        ));
     }
     let ref_idx = choose_ref_cluster(&clusters, v4_template_len);
     for (i, c) in clusters.iter_mut().enumerate() {
@@ -1289,7 +1332,10 @@ pub fn discover_prod_v4t_d7(
         }
     }
     if instances.is_empty() {
-        return Ok((measure_from_flanks(seqs, barcode, primer, &[]), Vec::new()));
+        return Ok((
+            measure_from_flanks(seqs, barcode, primer, &[], params),
+            Vec::new(),
+        ));
     }
 
     // star locus merging
@@ -1500,10 +1546,11 @@ pub fn discover_prod_v4t_d7(
             span,
             unit: rep.unit,
             motif: rep.motifs.clone(),
+            template_region: rep.qseq.get(rep.start..rep.end).unwrap_or("").to_string(),
             row,
         });
     }
-    let eval = measure_from_flanks(seqs, barcode, primer, &accepted);
+    let eval = measure_from_flanks(seqs, barcode, primer, &accepted, params);
     let flank_rows: Vec<FlankRow> = accepted.into_iter().map(|a| a.row).collect();
     Ok((eval, flank_rows))
 }
@@ -1558,7 +1605,12 @@ mod tests {
                 .iter()
                 .map(|s| j_str(s).to_string())
                 .collect();
-            let (got_meas, got_rows) = discover_prod_v4t_d7(&reads, barcode, primer).unwrap();
+            let params = MeasureParams {
+                repeat_normalize: false,
+                ..MeasureParams::default()
+            };
+            let (got_meas, got_rows) =
+                discover_prod_v4t_d7(&reads, barcode, primer, &params).unwrap();
 
             let exp_rows = case["flanks"].as_array().unwrap();
             assert_eq!(got_rows.len(), exp_rows.len(), "case {name}: flank rows");
@@ -1670,6 +1722,47 @@ mod tests {
             }
             assert_eq!(got_meas.vec_counts, exp_vec, "{name}: vec_counts");
         }
+    }
+
+    #[test]
+    fn prod_v4t_d7_repeat_normalization_changes_adjacent_counts_when_enabled() {
+        let text = include_str!("../tests/fixtures/flank_cases.json");
+        let cases: Vec<Value> = serde_json::from_str(text).unwrap();
+        let off = MeasureParams {
+            repeat_normalize: false,
+            ..MeasureParams::default()
+        };
+        let on = MeasureParams {
+            repeat_normalize: true,
+            ..MeasureParams::default()
+        };
+        let mut changed = 0;
+        for case in cases {
+            let name = j_str(&case["name"]);
+            let barcode = j_str(&case["barcode"]);
+            let primer = j_str(&case["primer"]);
+            let reads: Vec<String> = case["reads"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| j_str(s).to_string())
+                .collect();
+            let (m_off, _) = discover_prod_v4t_d7(&reads, barcode, primer, &off).unwrap();
+            let (m_on, _) = discover_prod_v4t_d7(&reads, barcode, primer, &on).unwrap();
+            assert_eq!(m_off.regions.len(), m_on.regions.len(), "case {name}");
+            for (r_off, r_on) in m_off.regions.iter().zip(m_on.regions.iter()) {
+                assert_eq!(r_off.counts_raw, r_on.counts_raw, "case {name}: raw");
+                assert_eq!(r_off.counts_ext, r_on.counts_ext, "case {name}: ext");
+                assert_eq!(r_on.counts, r_on.counts_adj, "case {name}: counts");
+                if r_off.counts_adj != r_on.counts_adj {
+                    changed += 1;
+                }
+            }
+        }
+        assert!(
+            changed > 0,
+            "expected normalization to change at least one region"
+        );
     }
 
     #[test]

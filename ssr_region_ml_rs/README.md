@@ -31,9 +31,9 @@ ssr_region_ml_rs -p primers.csv -o out_dir --het-refine true input.fastq
   template + template-SSR discovery) or `prod_v4t_d7` (per-amplicon
   allele-cluster consensus discovery, built-in fixed profile).
 - `--repeat-normalize <BOOL>`: enable/disable stage-2 read-level SSR repeat
-  boundary normalization (default `true`). Applies to `--flank-discovery mode`
-  only; `prod_v4t_d7` bypasses this measurement path and ignores the flag.
-  Use `--repeat-normalize false` to reproduce stage-1 anchor counts.
+  boundary normalization (default `true`). Applies to both `mode` and
+  `prod_v4t_d7`. Use `--repeat-normalize false` to reproduce stage-1 anchor
+  counts.
 - `--modal-guard <BOOL>` / `--modal-margin-per-read <F64>`: hom-region modal
   fallback guard (default `true`, threshold `0.05` nats/read); see the section
   below. Applies to both `mode` and `prod_v4t_d7`.
@@ -97,12 +97,15 @@ barcode primer region_id left_flank right_flank support support_frac unit motif 
 
 ## Stage-2 read-level repeat boundary normalization
 
-`--flank-discovery mode` keeps stage 1 unchanged (template selection, SSR hit
-discovery, initial region specs, flanks, anchors and the anchor-based
-interval `[l, r)`), then applies a read-level normalization before counting.
+Both flank-discovery strategies keep stage 1 unchanged (`mode`: template
+selection, SSR hit discovery, initial region specs, flanks, anchors and the
+anchor-based interval `[l, r)`; `prod_v4t_d7`: clustering, flank discovery,
+locus merging and the anchor-based measurement interval derived from each
+accepted flank pair), then apply a read-level normalization before counting.
 Enabled by default (`--repeat-normalize true`; set `false` to reproduce the
-stage-1 anchor counts).  It is implemented in `src/normalize.rs` and
-`src/measure.rs`:
+stage-1 anchor counts).  It is implemented in `src/normalize.rs` and applied
+in `src/measure.rs` (`mode`) and `src/flank.rs` (`prod_v4t_d7`, using the
+representative consensus region sequence for the template-purity check):
 
 - Only regions whose motif tokens (splitting on `;` or `,`, each optionally
   `MOTIFxREPS`) reduce to a single primitive cyclic rotation class (e.g. `AG`
@@ -136,8 +139,7 @@ stage-1 anchor counts).  It is implemented in `src/normalize.rs` and
 Limitations: composite/multi-motif regions (e.g. `CAAx3;AAGAx6`) and
 low-purity template regions are intentionally left at their stage-1 values;
 homopolymer-rich flanks can still act as near-repeats; borderline het/hom
-decisions can flip when normalization sharpens length peaks. The flag is
-ignored by `prod_v4t_d7`, which uses its own measurement path.
+decisions can flip when normalization sharpens length peaks.
 
 ## Hom-region modal fallback guard
 
@@ -253,7 +255,7 @@ template/SSR measurement. It is off by default so existing behavior and
    >= 0.75), and tiered read validation (12 bp anchors, repeat purity >= 0.75).
 5. **Measurement** (`rsedlib`, edlib HW locations): flank anchors 24 bp,
    pad 6 bp, min anchor 8 bp, merge gap 12 bp, min SSR length 6 bp; with
-   `--repeat-normalize true` (default for `mode`) each read's measured length
+   `--repeat-normalize true` (default) each read's measured length
    is normalized to the canonical repeat tract (`src/normalize.rs`) before
    recording adjacent/extended/raw counts and joint per-read vectors across
    regions; `--repeat-normalize false` keeps the raw anchor-based counts.

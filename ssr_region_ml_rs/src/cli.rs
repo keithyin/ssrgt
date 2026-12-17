@@ -47,9 +47,8 @@ pub struct Cli {
     #[arg(long, value_enum, default_value_t = FlankDiscovery::Mode)]
     pub flank_discovery: FlankDiscovery,
 
-    /// Stage-2 read-level SSR repeat boundary normalization for
-    /// `--flank-discovery mode` (default: on; set false to disable). Ignored
-    /// by prod_v4t_d7.
+    /// Stage-2 read-level SSR repeat boundary normalization for both
+    /// flank-discovery strategies (default: on; set false to disable).
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub repeat_normalize: bool,
 

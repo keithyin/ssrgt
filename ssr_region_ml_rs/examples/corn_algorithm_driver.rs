@@ -18,6 +18,7 @@ use ssr_region_ml_rs::flank::{self, FlankRow};
 use ssr_region_ml_rs::genotype::{self, GenotypeOpts};
 use ssr_region_ml_rs::inputs;
 use ssr_region_ml_rs::kernel::GenericBank;
+use ssr_region_ml_rs::measure::MeasureParams;
 use ssr_region_ml_rs::model::LocusMeasurement;
 
 struct Args {
@@ -100,7 +101,13 @@ fn main() -> Result<()> {
             |(barcode, primer, path)| -> Result<(LocusMeasurement, Vec<FlankRow>)> {
                 let ctx = || format!("locus barcode={barcode} primer={primer}");
                 let seqs = inputs::read_fastq_seqs(path).with_context(ctx)?;
-                flank::discover_prod_v4t_d7(&seqs, barcode, primer).with_context(ctx)
+                // Parity driver: the Python reference has no stage-2 repeat
+                // normalization, so keep the raw anchor measurements.
+                let params = MeasureParams {
+                    repeat_normalize: false,
+                    ..MeasureParams::default()
+                };
+                flank::discover_prod_v4t_d7(&seqs, barcode, primer, &params).with_context(ctx)
             },
         )
         .collect::<Result<Vec<_>>>()?;

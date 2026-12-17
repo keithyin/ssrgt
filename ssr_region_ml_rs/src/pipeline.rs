@@ -112,7 +112,7 @@ pub fn run(cli: &Cli) -> Result<()> {
         .par_iter()
         .map(|task| match cli.flank_discovery {
             FlankDiscovery::Mode => measure_task_mode(task, &template_params, &measure_params),
-            FlankDiscovery::ProdV4tD7 => measure_task_prod(task),
+            FlankDiscovery::ProdV4tD7 => measure_task_prod(task, &measure_params),
         })
         .collect::<Result<Vec<_>>>()?;
     let mut flanks: Vec<flank::FlankRow> = Vec::new();
@@ -321,8 +321,12 @@ fn measure_task_mode(
     Ok((rec, rows))
 }
 
-fn measure_task_prod(task: &LocusTask) -> Result<(LocusMeasurement, Vec<flank::FlankRow>)> {
+fn measure_task_prod(
+    task: &LocusTask,
+    measure_params: &MeasureParams,
+) -> Result<(LocusMeasurement, Vec<flank::FlankRow>)> {
     let ctx = || format!("locus barcode={} primer={}", task.barcode, task.primer);
     let seqs = inputs::read_fastq_seqs(&task.path).with_context(ctx)?;
-    flank::discover_prod_v4t_d7(&seqs, &task.barcode, &task.primer).with_context(ctx)
+    flank::discover_prod_v4t_d7(&seqs, &task.barcode, &task.primer, measure_params)
+        .with_context(ctx)
 }
