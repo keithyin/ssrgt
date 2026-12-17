@@ -418,7 +418,7 @@ fn refine_k_for_anchor(anchor_len: usize) -> i32 {
     ((0.25 * anchor_len as f64).round_ties_even() as i32).max(1)
 }
 
-/// Read-feedback SSR flank boundary refinement (shared by `mode` and
+/// Read-feedback SSR flank boundary refinement (shared by `template_ssr` and
 /// `cluster_consensus`).
 ///
 /// The given stage-1 left/right anchors cut each supported cluster consensus

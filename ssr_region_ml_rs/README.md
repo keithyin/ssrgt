@@ -27,16 +27,16 @@ ssr_region_ml_rs -p primers.csv -o out_dir --het-refine true input.fastq
 - `-o/--out_dir`: must be empty/non-existent unless `--force` is given.
   `--force` replaces only the outputs owned by this pipeline
   (`<out_dir>/amplicut`, `<out_dir>/calls.tsv`, and `<out_dir>/flanks.tsv`).
-- `--flank-discovery`: SSR flank discovery strategy, `mode` (default, existing
+- `--flank-discovery`: SSR flank discovery strategy, `template_ssr` (default, existing
   template + template-SSR discovery) or `cluster_consensus` (per-amplicon
   allele-cluster consensus discovery, built-in fixed profile).
 - `--repeat-normalize <BOOL>`: enable/disable stage-2 read-level SSR repeat
-  boundary normalization (default `true`). Applies to both `mode` and
+  boundary normalization (default `true`). Applies to both `template_ssr` and
   `cluster_consensus`. Use `--repeat-normalize false` to reproduce stage-1 anchor
   counts.
 - `--modal-guard <BOOL>` / `--modal-margin-per-read <F64>`: hom-region modal
   fallback guard (default `true`, threshold `0.05` nats/read); see the section
-  below. Applies to both `mode` and `cluster_consensus`.
+  below. Applies to both `template_ssr` and `cluster_consensus`.
 - `--primer-cluster-filter <BOOL>`: enable the optional primer mismatch-cluster
   consensus identification and paralog/off-target routing stage between
   `amplicut` and SSR measurement (default `false`; see the section below).
@@ -85,26 +85,26 @@ It has 37 columns:
 barcode primer region_id left_flank right_flank support support_frac unit motif n_reads anchor_support_reads anchor_frac repeat_support_reads repeat_frac max_inter_purity cluster_support cluster_reads cluster_frac n_instances n_reliable_instances mode_detected ref_detected is_hard_candidate flank_source flank_len_l flank_len_r homology_ok homology_l homology_r locus_ms locus_me locus_lo locus_hi max_span rep_span span motif_norms
 ```
 
-- `mode`: 25 bp template flanks immediately outside each measured region
+- `template_ssr`: 25 bp template flanks immediately outside each measured region
   (`start-25..start`, `end..end+25`), `region_id={primer}_r{idx}`, with
   `span`, `unit`, `motif`, `n_reads` populated and cluster_consensus-specific diagnostic
   columns left empty. Regions with either flank shorter than 8 bp are skipped.
 - `cluster_consensus`: all 37 fields populated from per-`(barcode, primer)`
   allele-cluster consensus discovery. The profile parameters are fixed
   in-code; every amplicon is processed independently with no cross-amplicon
-  state. `calls.tsv` `template_len` for this mode is the median read length
+  state. `calls.tsv` `template_len` for `cluster_consensus` is the median read length
   (matching the Python e2e harness).
 
 ## Stage-2 read-level repeat boundary normalization
 
-Both flank-discovery strategies keep stage 1 unchanged (`mode`: template
+Both flank-discovery strategies keep stage 1 unchanged (`template_ssr`: template
 selection, SSR hit discovery, initial region specs, flanks, anchors and the
 anchor-based interval `[l, r)`; `cluster_consensus`: clustering, flank discovery,
 locus merging and the anchor-based measurement interval derived from each
 accepted flank pair), then apply a read-level normalization before counting.
 Enabled by default (`--repeat-normalize true`; set `false` to reproduce the
 stage-1 anchor counts).  It is implemented in `src/normalize.rs` and applied
-in `src/measure.rs` (`mode`) and `src/flank.rs` (`cluster_consensus`, using the
+in `src/measure.rs` (`template_ssr`) and `src/flank.rs` (`cluster_consensus`, using the
 representative consensus region sequence for the template-purity check):
 
 - Only regions whose motif tokens (splitting on `;` or `,`, each optionally
@@ -143,7 +143,7 @@ decisions can flip when normalization sharpens length peaks.
 
 ## Hom-region modal fallback guard
 
-With `--flank-discovery mode`, homozygous region calls normally take the
+With `--flank-discovery template_ssr`, homozygous region calls normally take the
 maximum-likelihood panel-kernel allele. At the upper end of the embedded
 panel (e.g. unit 2 stops at copy 25 = 50 bp), larger alleles reuse the clamped
 edge kernel, which can make a lower allele win the likelihood despite the
@@ -158,7 +158,7 @@ support; ties -> higher hom LL, then smaller allele) and either
   nats/read),
 
 the called hom allele is the mode allele. Disable with `--modal-guard false`.
-The guard applies to both `mode` and `cluster_consensus`.
+The guard applies to both `template_ssr` and `cluster_consensus`.
 
 The CLI genotyping pipeline also supports two het-pair refinements for both
 flank-discovery strategies, gated by `--het-refine true` (default `false`;
@@ -241,11 +241,11 @@ template/SSR measurement. It is off by default so existing behavior and
 2. **Template**: exact sequence counts; candidates with count >=
    `max(5, 0.15 * max_count)`; longest, lexicographic tie-break; most-frequent
    fallback for low depth.
-3. **SSR discovery**: `mode` uses the `hp_tr_finder` library (0.12.0):
+3. **SSR discovery**: `template_ssr` uses the `hp_tr_finder` library (0.12.0):
    `2-3,3-3,4-3,5-3,6-3` with `dedup_nested(true)`. `cluster_consensus` uses the
    native Rust `find_ssr_hits_v09` k-mer finder, matching the Python
    `hp_tr_finder` 0.9.0 CLI behavior used to generate the reference candidates.
-4. **Flank discovery**: `mode` uses template-SSR region specs; `cluster_consensus`
+4. **Flank discovery**: `template_ssr` uses template-SSR region specs; `cluster_consensus`
    runs exact-length clustering (count >= 3, max 12 clusters, length band
    0.5-1.5x modal length), majority consensus per cluster, SSR hit parsing
    (min SSR length 6, hit merge gap 12, locus merge gap 12), longest-supported
@@ -283,7 +283,7 @@ written.
 | `src/primer_cluster.rs` | Primer mismatch signature/consensus/classification and routing stage |
 | `src/template.rs` | Deterministic template selection |
 | `src/ssr.rs` | hp_tr_finder library adapter and native 0.9-compatible finder |
-| `src/flank.rs` | Flank discovery (`cluster_consensus`, `mode` export) and `flanks.tsv` |
+| `src/flank.rs` | Flank discovery (`cluster_consensus`, `template_ssr` export) and `flanks.tsv` |
 | `src/measure.rs` | Region specs and anchor measurement |
 | `src/panel_data.rs` | Embedded reference panel data (generated) |
 | `src/kernel.rs` | Interpolated/tempered/floored panel kernel |
@@ -310,7 +310,7 @@ cargo tree
   `panel_data` tests verify the embedded tables match them row-for-row.
 - `tests/e2e_pipeline.rs` drives synthetic FASTQ/primer inputs through the real
   amplicut, hp_tr_finder and rsedlib libraries and checks `calls.tsv` and
-  `flanks.tsv` in both modes.
+  `flanks.tsv` in both strategies.
 - `tests/primer_cluster_e2e.rs` exercises the optional primer-cluster stage on
   a synthetic fixture covering NOISE, PARALOG_OFF_TARGET, and CANDIDATE_ALLELE
   routing, filtered/off-target FASTQ counts, QC JSON, candidate retention in

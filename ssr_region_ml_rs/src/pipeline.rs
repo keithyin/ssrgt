@@ -111,7 +111,7 @@ pub fn run(cli: &Cli) -> Result<()> {
     let results: Vec<(LocusMeasurement, Vec<flank::FlankRow>)> = tasks
         .par_iter()
         .map(|task| match cli.flank_discovery {
-            FlankDiscovery::Mode => measure_task_mode(task, &template_params, &measure_params),
+            FlankDiscovery::TemplateSsr => measure_task_template_ssr(task, &template_params, &measure_params),
             FlankDiscovery::ClusterConsensus => measure_task_cluster_consensus(task, &measure_params),
         })
         .collect::<Result<Vec<_>>>()?;
@@ -296,7 +296,7 @@ fn prepare_out_dir(cli: &Cli) -> Result<()> {
     Ok(())
 }
 
-fn measure_task_mode(
+fn measure_task_template_ssr(
     task: &LocusTask,
     template_params: &TemplateParams,
     measure_params: &MeasureParams,
@@ -315,7 +315,7 @@ fn measure_task_mode(
     rec.barcode = task.barcode.clone();
     rec.primer = task.primer.clone();
     let rows = match template.as_deref() {
-        Some(tmpl) => flank::mode_flanks_from_measurement(&task.barcode, &task.primer, tmpl, &rec),
+        Some(tmpl) => flank::template_ssr_flanks_from_measurement(&task.barcode, &task.primer, tmpl, &rec),
         None => Vec::new(),
     };
     Ok((rec, rows))

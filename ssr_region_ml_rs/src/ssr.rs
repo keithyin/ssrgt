@@ -135,7 +135,7 @@ mod tests {
 // 0.12 keeps overlapping same-motif chains; 0.9 dropped later overlapping
 // chains (regex non-overlap semantics).  The Python cluster_consensus reference was
 // generated with the installed hp_tr_finder CLI 0.9.0, so cluster_consensus uses
-// this deterministic equivalent while the default `mode` pipeline keeps the
+// this deterministic equivalent while the default `template_ssr` pipeline keeps the
 // existing 0.12 library adapter above.
 // ---------------------------------------------------------------------------
 

@@ -229,8 +229,8 @@ pub fn write_flanks_tsv(path: &Path, rows: &[FlankRow]) -> Result<()> {
     Ok(())
 }
 
-/// Build `mode` flanks from an existing template + measurement region specs.
-pub fn mode_flanks_from_measurement(
+/// Build `template_ssr` flanks from an existing template + measurement region specs.
+pub fn template_ssr_flanks_from_measurement(
     barcode: &str,
     primer: &str,
     template: &str,
@@ -635,7 +635,7 @@ fn cluster_reads_exact(reads: &[String]) -> (usize, Vec<Cluster>) {
 
 /// Build the same read-feedback observations used by `cluster_consensus` flank
 /// refinement: consensus sequence and read weight of each supported
-/// exact-length cluster.  Shared by the `mode` measurement path so both
+/// exact-length cluster.  Shared by the `template_ssr` measurement path so both
 /// flank-discovery strategies refine boundaries through the same pipeline.
 pub fn cluster_observations(seqs: &[String]) -> Vec<(String, u64)> {
     let n_reads = seqs.len();

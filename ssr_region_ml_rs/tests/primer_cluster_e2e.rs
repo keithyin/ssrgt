@@ -126,7 +126,7 @@ fn make_cli(primers: PathBuf, out_dir: PathBuf, input_dir: PathBuf, enabled: boo
         out_dir,
         force: false,
         diagnostics: None,
-        flank_discovery: FlankDiscovery::Mode,
+        flank_discovery: FlankDiscovery::TemplateSsr,
         repeat_normalize: true,
         modal_guard: true,
         modal_margin_per_read: 0.05,

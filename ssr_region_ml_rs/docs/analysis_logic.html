@@ -195,7 +195,7 @@
     </div>
     <div class="mini">
       <div class="h">两套侧翼/测量通路</div>
-      <p><span class="pill blue">mode（默认）</span> 先选确定性模板 → 模板上找 SSR → 据模板构建锚点 → 测量 → 分型。</p>
+      <p><span class="pill blue">template_ssr（默认）</span> 先选确定性模板 → 模板上找 SSR → 据模板构建锚点 → 测量 → 分型。</p>
       <p><span class="pill purple">cluster_consensus</span> 不依赖单一模板：按长度精确聚类 reads → 簇内多数共识序列 → 每簇找 SSR → 全局比对映射到参考簇坐标 → 星型合并成 locus → 读段级校验 → 用校验后的 flank 再测量与分型。同时输出完整 37 列 <code>flanks.tsv</code>。</p>
       <p>无论哪条通路，最终都产出相同格式的 <code>calls.tsv</code>。</p>
     </div>
@@ -223,7 +223,7 @@
       </tr>
       <tr>
         <td><b>template</b></td>
-        <td>mode 通路中从该 locus reads 里按确定性规则选出的代表序列，长度记作 <code>template_len</code>。</td>
+        <td>template_ssr 通路中从该 locus reads 里按确定性规则选出的代表序列，长度记作 <code>template_len</code>。</td>
         <td>不一定是 consensus；是“达标候选中最长、同长取字典序最小”。</td>
       </tr>
       <tr>
@@ -472,7 +472,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
       <p>• 无区域时走 <code>NO_SSR(whole)</code>：对 <code>raw_len_counts</code>（原始读长）调用 <code>call_region(unit=3, span=中位读长)</code>。</p>
       <p>• 此时 allele 是整条 read 长度，不是区域长度；<code>n_regions=0</code>、<code>phase_support=0</code>。</p>
       <p>• 若 <code>raw_len_counts</code> 也为空（无 reads），输出 <code>NO_SSR(whole):.</code> no_call。</p>
-      <p>• mode 通路 <code>template_len</code> 是模板长度；cluster_consensus 通路是 reads 长度的上中位数。</p>
+      <p>• template_ssr 通路 <code>template_len</code> 是模板长度；cluster_consensus 通路是 reads 长度的上中位数。</p>
     </div>
   </div>
 </section>
@@ -531,7 +531,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
       <tr><td><code>src/panel_data.rs</code></td><td><code>PanelData</code>, <code>DELTA</code>, <code>STATS</code></td><td>编译期嵌入的参考面板经验分布（生成文件）</td></tr>
       <tr><td><code>src/kernel.rs</code></td><td><code>GenericBank</code>, <code>logk_for</code>, <code>kernel_matrix</code></td><td>平滑/退火/下限化的观测误差核</td></tr>
       <tr><td><code>src/genotype.rs</code></td><td><code>call_region</code>, <code>merge_regions</code>, <code>genotype_locus</code></td><td>混合模型、判定、定相与 TSV 输出</td></tr>
-      <tr><td><code>src/flank.rs</code></td><td><code>mode_flanks_from_measurement</code>, <code>discover_cluster_consensus</code></td><td>两种 flank 通路与 <code>flanks.tsv</code></td></tr>
+      <tr><td><code>src/flank.rs</code></td><td><code>template_ssr_flanks_from_measurement</code>, <code>discover_cluster_consensus</code></td><td>两种 flank 通路与 <code>flanks.tsv</code></td></tr>
       <tr><td><code>src/pipeline.rs</code></td><td><code>run</code></td><td>串联各阶段、并行调度、写出文件</td></tr>
     </tbody>
   </table>
@@ -549,7 +549,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
       <tr><td><code>-o, --out_dir &lt;DIR&gt;</code></td><td>输出目录；不存在则创建；存在且非空时必须同时指定 <code>--force</code>。</td></tr>
       <tr><td><code>--force</code></td><td>允许写入非空目录，但<b>只删除本流程拥有的输出</b>：<code>&lt;out&gt;/amplicut</code> 目录、<code>&lt;out&gt;/calls.tsv</code>、<code>&lt;out&gt;/flanks.tsv</code>。其他文件保留。</td></tr>
       <tr><td><code>--diagnostics &lt;FILE&gt;</code></td><td>可选，逐 locus 写出 JSON Lines 诊断信息（长度直方图、区域计数、联合向量）。</td></tr>
-      <tr><td><code>--flank-discovery &lt;mode|cluster_consensus&gt;</code></td><td>侧翼发现与测量策略，默认 <code>mode</code>。二者最终都写 <code>calls.tsv</code> 与 <code>flanks.tsv</code>。</td></tr>
+      <tr><td><code>--flank-discovery &lt;template_ssr|cluster_consensus&gt;</code></td><td>侧翼发现与测量策略，默认 <code>template_ssr</code>。二者最终都写 <code>calls.tsv</code> 与 <code>flanks.tsv</code>。</td></tr>
       <tr><td><code>INPUT...</code></td><td>一个或多个 FASTQ 文件/目录（必填）。目录仅扫描顶层普通文件且扩展名精确为 <code>.fastq</code>（不递归、不认 <code>.fastq.gz</code>、不认 <code>.FASTQ</code>）；显式传入文件不限制扩展名。</td></tr>
     </tbody>
   </table>
@@ -607,7 +607,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
 
 <!-- ============================================================ -->
 <section id="template">
-  <h2 class="sec"><span class="no">4</span>模板选择（mode 通路）</h2>
+  <h2 class="sec"><span class="no">4</span>模板选择（template_ssr 通路）</h2>
   <p>函数：<code>template::pick_template(seqs, params)</code>，默认 <code>frac = 0.15</code>，<code>min_count = 5</code>。</p>
   <ol>
     <li>对 locus 的全部序列做<b>精确字符串计数</b>（区分大小写，按原样）。</li>
@@ -1108,7 +1108,7 @@ template_len  = rec.template_len</div>
     <li>通过后生成 37 字段 <code>FlankRow</code>，<code>region_id = "{primer}_l{locus_index}"</code>，并加入 <code>Accepted</code> 供后续测量。</li>
   </ul>
 
-  <h3>11.5 基于 flank 的测量（与 mode 的差异）</h3>
+  <h3>11.5 基于 flank 的测量（与 template_ssr 的差异）</h3>
   <ul>
     <li>按 <code>(region_id, left_flank, right_flank)</code> 排序。</li>
     <li>每个接受区域构造 <code>RegionSpec</code>：
@@ -1146,7 +1146,7 @@ k = max(1, round_half_even(0.25 × anchor_len))</div></li>
       <tr><td><code>coordinate</code></td><td>固定字符串 <code>ssr_region</code></td></tr>
       <tr><td><code>n_reads</code></td><td>该 locus 在 amplicut 输出 FASTQ 中的 reads 数</td></tr>
       <tr><td><code>n_regions</code></td><td>测量阶段得到的区域数（<code>rec.regions.len()</code>）；NO_SSR 时为 0</td></tr>
-      <tr><td><code>template_len</code></td><td>mode：所选模板长度；cluster_consensus：reads 长度上中位数；无模板为 0</td></tr>
+      <tr><td><code>template_len</code></td><td>template_ssr：所选模板长度；cluster_consensus：reads 长度上中位数；无模板为 0</td></tr>
       <tr><td><code>phase_support</code></td><td>多区域定相最佳配置的联合 read 支持数；无杂合/无定相为 0</td></tr>
       <tr><td><code>region_summary</code></td><td>各区域 <code>R{idx}:{alleles}:{zygosity}:unit={unit_seq}</code>，分号连接；或无 SSR 时 <code>NO_SSR(whole):...</code></td></tr>
     </tbody>
@@ -1156,7 +1156,7 @@ k = max(1, round_half_even(0.25 × anchor_len))</div></li>
   <h3>12.2 <code>flanks.tsv</code></h3>
   <ul>
     <li>两种通路都会写出，排序按 <code>(barcode, primer, region_id)</code>。</li>
-    <li><b>mode 通路</b> <code>mode_flanks_from_measurement</code>：对每个测量区域，从模板取 SSR 两侧各最多 25 bp，要求两侧均 ≥ 8 bp，否则跳过；填写 <code>barcode, primer, region_id = "{primer}_r{idx}", left_flank, right_flank, span, unit, motif, n_reads</code>，其余列留空。</li>
+    <li><b>template_ssr 通路</b> <code>template_ssr_flanks_from_measurement</code>：对每个测量区域，从模板取 SSR 两侧各最多 25 bp，要求两侧均 ≥ 8 bp，否则跳过；填写 <code>barcode, primer, region_id = "{primer}_r{idx}", left_flank, right_flank, span, unit, motif, n_reads</code>，其余列留空。</li>
     <li><b>cluster_consensus 通路</b>：37 列完整填写，列名依次为：
       <pre><code>barcode, primer, region_id, left_flank, right_flank, support, support_frac,
 unit, motif, n_reads, anchor_support_reads, anchor_frac, repeat_support_reads,
@@ -1226,7 +1226,7 @@ locus_ms, locus_me, locus_lo, locus_hi, max_span, rep_span, span, motif_norms</c
     <li><b>负长度处理</b>：<code>d &lt; 0</code> 的 read 在 <code>counts_raw</code> 保留负值，但在 adj/ext/counts 中截断为 0；<code>d &lt; -60</code> 直接算缺失。</li>
     <li><b>Prefix/Suffix 模式不依赖锚点匹配</b>：直接以模板固定坐标或由读长反推右边界，因此边缘区域仍可测量，但前提是读段覆盖模板起点/末端。</li>
     <li><b>区域 idx 重排</b>：因锚点不足被丢弃的区域不会占 idx；最终 <code>spec.idx</code> 严格等于所在位置。</li>
-    <li><b>模板长度与实际读长</b>：mode 下 <code>template_len</code> 是模板序列长度（可能比部分 read 短/长）；右锚点期望位置按 <code>read_len - (template_len - r_start_t)</code> 估算。</li>
+    <li><b>模板长度与实际读长</b>：template_ssr 下 <code>template_len</code> 是模板序列长度（可能比部分 read 短/长）；右锚点期望位置按 <code>read_len - (template_len - r_start_t)</code> 估算。</li>
     <li><b>单区域不写 <code>vec_counts</code></b>：仅多区域且所有区域测量成功才生成联合向量。</li>
     <li><b>NO_SSR 的 unit 硬编码为 3</b>：无 SSR 回退不检测实际周期，固定按 3 bp 网格对整段读长分型；<code>span</code> 取中位读长。</li>
     <li><b>面板 unit 回退与 copy 钳制</b>：面板只含 unit 2–6；其他 unit 回退到最近 unit；copy 强制 ≥ 3 并在面板范围内钳制；所有 <code>(unit, allele_len)</code> 查询键按原始 unit 缓存，因此即使两条原始 unit 解析到同一面板 unit 也会各存一份（数值相同）。</li>

@@ -193,7 +193,7 @@ fn finalize_region_specs(
     (specs, flags)
 }
 
-/// Read-feedback flank refinement for `mode` regions, mirroring the
+/// Read-feedback flank refinement for `template_ssr` regions, mirroring the
 /// `cluster_consensus` algorithm through the shared
 /// [`normalize::refine_boundary_from_observations`] helper and the same
 /// exact-length cluster observations.

@@ -9,9 +9,9 @@ use clap::{Parser, ValueEnum};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
 pub enum FlankDiscovery {
     /// Default template + template-SSR discovery (existing behavior).
-    #[value(name = "mode")]
+    #[value(name = "template_ssr", alias = "mode")]
     #[default]
-    Mode,
+    TemplateSsr,
     /// Per-amplicon allele-cluster consensus flank discovery (cluster_consensus).
     #[value(name = "cluster_consensus", alias = "prod_v4t_d7")]
     ClusterConsensus,
@@ -43,8 +43,8 @@ pub struct Cli {
     #[arg(long, value_name = "FILE")]
     pub diagnostics: Option<PathBuf>,
 
-    /// SSR flank discovery strategy (default: mode).
-    #[arg(long, value_enum, default_value_t = FlankDiscovery::Mode)]
+    /// SSR flank discovery strategy (default: template_ssr).
+    #[arg(long, value_enum, default_value_t = FlankDiscovery::TemplateSsr)]
     pub flank_discovery: FlankDiscovery,
 
     /// Stage-2 read-level SSR repeat boundary normalization for both
@@ -52,7 +52,7 @@ pub struct Cli {
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub repeat_normalize: bool,
 
-    /// Hom-region modal fallback guard for `--flank-discovery mode` (default:
+    /// Hom-region modal fallback guard for `--flank-discovery template_ssr` (default:
     /// on; set false to disable). When the ML best-hom allele differs from the
     /// grid-snapped histogram mode and either the mode allele lies beyond panel
     /// copy support while the ML allele is in-range, or the per-read ML
