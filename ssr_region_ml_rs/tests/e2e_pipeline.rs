@@ -209,7 +209,7 @@ fn directory_input_end_to_end_and_force() {
 }
 
 #[test]
-fn prod_v4t_d7_end_to_end_on_synthetic_fixture() {
+fn cluster_consensus_end_to_end_on_synthetic_fixture() {
     let tmp = tempfile::tempdir().unwrap();
     let (primers, input_dir) = build_fixture(tmp.path());
     let out_dir = tmp.path().join("out_prod");
@@ -218,7 +218,7 @@ fn prod_v4t_d7_end_to_end_on_synthetic_fixture() {
         out_dir: out_dir.clone(),
         force: false,
         diagnostics: None,
-        flank_discovery: FlankDiscovery::ProdV4tD7,
+        flank_discovery: FlankDiscovery::ClusterConsensus,
         repeat_normalize: true,
         modal_guard: true,
         modal_margin_per_read: 0.05,
@@ -257,7 +257,7 @@ fn prod_v4t_d7_end_to_end_on_synthetic_fixture() {
     assert!(!flank_rows.is_empty());
     assert!(flank_rows.iter().all(|r| r.len() == 37));
     assert!(flank_rows.iter().any(|r| r[0] == "bc1" && r[1] == "P1"));
-    // prod_v4t_d7 columns must be populated
+    // cluster_consensus columns must be populated
     let p1 = flank_rows
         .iter()
         .find(|r| r[0] == "bc1" && r[1] == "P1")

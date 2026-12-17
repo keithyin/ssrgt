@@ -194,7 +194,7 @@ fn finalize_region_specs(
 }
 
 /// Read-feedback flank refinement for `mode` regions, mirroring the
-/// `prod_v4t_d7` algorithm through the shared
+/// `cluster_consensus` algorithm through the shared
 /// [`normalize::refine_boundary_from_observations`] helper and the same
 /// exact-length cluster observations.
 fn refine_mode_specs(

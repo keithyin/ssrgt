@@ -1,10 +1,10 @@
-//! Per-amplicon SSR flank discovery (`prod_v4t_d7`) and flank TSV export.
+//! Per-amplicon SSR flank discovery (`cluster_consensus`) and flank TSV export.
 //!
-//! The `prod_v4t_d7` implementation is a pure-Rust port of the validated
+//! The `cluster_consensus` implementation is a pure-Rust port of the validated
 //! Python `cluster_consensus` algorithm (exact length clusters -> majority
 //! consensus -> hp_tr_finder -> coordinate mapping/merging -> read-level
 //! validation).  All work for one `(barcode, primer)` amplicon is isolated
-//! inside `discover_prod_v4t_d7`; no information crosses amplicons.
+//! inside `discover_cluster_consensus`; no information crosses amplicons.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
@@ -264,7 +264,7 @@ pub fn mode_flanks_from_measurement(
 }
 
 // ---------------------------------------------------------------------------
-// prod_v4t_d7 algorithm
+// cluster_consensus algorithm
 // ---------------------------------------------------------------------------
 
 const MIN_SSR_LEN: usize = 6;
@@ -362,7 +362,7 @@ struct Accepted {
 /// Read-feedback flank refinement (replaces per-read length flooring when
 /// `--repeat-normalize` is enabled).  The shared boundary algorithm lives in
 /// [`normalize::refine_boundary_from_observations`]; this wrapper supplies the
-/// `prod_v4t_d7` stage-1 anchors, rebuilds flanks from the stored sequence at
+/// `cluster_consensus` stage-1 anchors, rebuilds flanks from the stored sequence at
 /// adjusted coordinates and records whether the region was refined.
 fn refine_flanks_from_reads(
     clusters: &[Cluster],
@@ -633,7 +633,7 @@ fn cluster_reads_exact(reads: &[String]) -> (usize, Vec<Cluster>) {
     (mode_len, clusters)
 }
 
-/// Build the same read-feedback observations used by `prod_v4t_d7` flank
+/// Build the same read-feedback observations used by `cluster_consensus` flank
 /// refinement: consensus sequence and read weight of each supported
 /// exact-length cluster.  Shared by the `mode` measurement path so both
 /// flank-discovery strategies refine boundaries through the same pipeline.
@@ -1351,8 +1351,8 @@ fn measure_from_flanks(
     out
 }
 
-/// Run the `prod_v4t_d7` flank discovery independently for one amplicon.
-pub fn discover_prod_v4t_d7(
+/// Run the `cluster_consensus` flank discovery independently for one amplicon.
+pub fn discover_cluster_consensus(
     seqs: &[String],
     barcode: &str,
     primer: &str,
@@ -1719,7 +1719,7 @@ mod tests {
     }
 
     #[test]
-    fn prod_v4t_d7_matches_golden_fixtures() {
+    fn cluster_consensus_matches_golden_fixtures() {
         let text = include_str!("../tests/fixtures/flank_cases.json");
         let cases: Vec<Value> = serde_json::from_str(text).unwrap();
         assert!(!cases.is_empty());
@@ -1738,7 +1738,7 @@ mod tests {
                 ..MeasureParams::default()
             };
             let (got_meas, got_rows) =
-                discover_prod_v4t_d7(&reads, barcode, primer, &params).unwrap();
+                discover_cluster_consensus(&reads, barcode, primer, &params).unwrap();
 
             let exp_rows = case["flanks"].as_array().unwrap();
             assert_eq!(got_rows.len(), exp_rows.len(), "case {name}: flank rows");
@@ -1853,7 +1853,7 @@ mod tests {
     }
 
     #[test]
-    fn prod_v4t_d7_repeat_normalization_changes_adjacent_counts_when_enabled() {
+    fn cluster_consensus_repeat_normalization_changes_adjacent_counts_when_enabled() {
         let text = include_str!("../tests/fixtures/flank_cases.json");
         let cases: Vec<Value> = serde_json::from_str(text).unwrap();
         let off = MeasureParams {
@@ -1875,8 +1875,8 @@ mod tests {
                 .iter()
                 .map(|s| j_str(s).to_string())
                 .collect();
-            let (m_off, f_off) = discover_prod_v4t_d7(&reads, barcode, primer, &off).unwrap();
-            let (m_on, f_on) = discover_prod_v4t_d7(&reads, barcode, primer, &on).unwrap();
+            let (m_off, f_off) = discover_cluster_consensus(&reads, barcode, primer, &off).unwrap();
+            let (m_on, f_on) = discover_cluster_consensus(&reads, barcode, primer, &on).unwrap();
             assert_eq!(m_off.regions.len(), m_on.regions.len(), "case {name}");
             assert_eq!(f_off.len(), f_on.len(), "case {name}: flank rows");
             for (r_off, r_on) in m_off.regions.iter().zip(m_on.regions.iter()) {

@@ -419,7 +419,7 @@ fn refine_k_for_anchor(anchor_len: usize) -> i32 {
 }
 
 /// Read-feedback SSR flank boundary refinement (shared by `mode` and
-/// `prod_v4t_d7`).
+/// `cluster_consensus`).
 ///
 /// The given stage-1 left/right anchors cut each supported cluster consensus
 /// at its measured interval `[l, r)`.  A canonical repeat tract is located in

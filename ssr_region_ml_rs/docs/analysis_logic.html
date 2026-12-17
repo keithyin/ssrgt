@@ -160,7 +160,7 @@
   <a class="sub" href="#decision">8.3 判定阈值与读段责任</a>
   <a href="#merge">9. 多区域合并与定相</a>
   <a href="#nossr">10. 无 SSR 全局回退</a>
-  <a href="#prod">11. prod_v4t_d7 替代通路</a>
+  <a href="#prod">11. cluster_consensus 替代通路</a>
   <a href="#outputs">12. 输出文件逐字段说明</a>
   <a href="#params">13. 参数总表与易错点</a>
   <a href="#tests">14. 正确性保障与测试</a>
@@ -169,7 +169,7 @@
 <main>
 <header class="hero">
   <h1>ssr_region_ml_rs 分析逻辑详解 · SSR-region 分型核心版</h1>
-  <p>本文以 <b>SSR-region 分型逻辑</b> 为核心：从 amplicut 拆出的每个 locus FASTQ 出发，按 <b>模板选择 → SSR 区域定义 → 锚定长度测量 → 参考面板错误核 → 混合模型区域分型（hom/het/no_call）→ 多区域读段级定相与合并 → 无 SSR 全局回退 → calls.tsv</b> 逐层展开。上游 amplicut 与 prod_v4t_d7 侧翼发现作为上下文与前处理也会说明，但篇幅与细节重点在分型本身。</p>
+  <p>本文以 <b>SSR-region 分型逻辑</b> 为核心：从 amplicut 拆出的每个 locus FASTQ 出发，按 <b>模板选择 → SSR 区域定义 → 锚定长度测量 → 参考面板错误核 → 混合模型区域分型（hom/het/no_call）→ 多区域读段级定相与合并 → 无 SSR 全局回退 → calls.tsv</b> 逐层展开。上游 amplicut 与 cluster_consensus 侧翼发现作为上下文与前处理也会说明，但篇幅与细节重点在分型本身。</p>
   <div class="badges">
     <span class="badge"><b>语言</b> 纯 Rust</span>
     <span class="badge"><b>依赖</b> amplicut 0.5 / hp_tr_finder 0.12 / rsedlib 0.2</span>
@@ -196,7 +196,7 @@
     <div class="mini">
       <div class="h">两套侧翼/测量通路</div>
       <p><span class="pill blue">mode（默认）</span> 先选确定性模板 → 模板上找 SSR → 据模板构建锚点 → 测量 → 分型。</p>
-      <p><span class="pill purple">prod_v4t_d7</span> 不依赖单一模板：按长度精确聚类 reads → 簇内多数共识序列 → 每簇找 SSR → 全局比对映射到参考簇坐标 → 星型合并成 locus → 读段级校验 → 用校验后的 flank 再测量与分型。同时输出完整 37 列 <code>flanks.tsv</code>。</p>
+      <p><span class="pill purple">cluster_consensus</span> 不依赖单一模板：按长度精确聚类 reads → 簇内多数共识序列 → 每簇找 SSR → 全局比对映射到参考簇坐标 → 星型合并成 locus → 读段级校验 → 用校验后的 flank 再测量与分型。同时输出完整 37 列 <code>flanks.tsv</code>。</p>
       <p>无论哪条通路，最终都产出相同格式的 <code>calls.tsv</code>。</p>
     </div>
   </div>
@@ -472,7 +472,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
       <p>• 无区域时走 <code>NO_SSR(whole)</code>：对 <code>raw_len_counts</code>（原始读长）调用 <code>call_region(unit=3, span=中位读长)</code>。</p>
       <p>• 此时 allele 是整条 read 长度，不是区域长度；<code>n_regions=0</code>、<code>phase_support=0</code>。</p>
       <p>• 若 <code>raw_len_counts</code> 也为空（无 reads），输出 <code>NO_SSR(whole):.</code> no_call。</p>
-      <p>• mode 通路 <code>template_len</code> 是模板长度；prod_v4t_d7 通路是 reads 长度的上中位数。</p>
+      <p>• mode 通路 <code>template_len</code> 是模板长度；cluster_consensus 通路是 reads 长度的上中位数。</p>
     </div>
   </div>
 </section>
@@ -531,7 +531,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
       <tr><td><code>src/panel_data.rs</code></td><td><code>PanelData</code>, <code>DELTA</code>, <code>STATS</code></td><td>编译期嵌入的参考面板经验分布（生成文件）</td></tr>
       <tr><td><code>src/kernel.rs</code></td><td><code>GenericBank</code>, <code>logk_for</code>, <code>kernel_matrix</code></td><td>平滑/退火/下限化的观测误差核</td></tr>
       <tr><td><code>src/genotype.rs</code></td><td><code>call_region</code>, <code>merge_regions</code>, <code>genotype_locus</code></td><td>混合模型、判定、定相与 TSV 输出</td></tr>
-      <tr><td><code>src/flank.rs</code></td><td><code>mode_flanks_from_measurement</code>, <code>discover_prod_v4t_d7</code></td><td>两种 flank 通路与 <code>flanks.tsv</code></td></tr>
+      <tr><td><code>src/flank.rs</code></td><td><code>mode_flanks_from_measurement</code>, <code>discover_cluster_consensus</code></td><td>两种 flank 通路与 <code>flanks.tsv</code></td></tr>
       <tr><td><code>src/pipeline.rs</code></td><td><code>run</code></td><td>串联各阶段、并行调度、写出文件</td></tr>
     </tbody>
   </table>
@@ -549,7 +549,7 @@ region_summary = R0:16/20:het:unit=...;R1:15/18:het:unit=...</div>
       <tr><td><code>-o, --out_dir &lt;DIR&gt;</code></td><td>输出目录；不存在则创建；存在且非空时必须同时指定 <code>--force</code>。</td></tr>
       <tr><td><code>--force</code></td><td>允许写入非空目录，但<b>只删除本流程拥有的输出</b>：<code>&lt;out&gt;/amplicut</code> 目录、<code>&lt;out&gt;/calls.tsv</code>、<code>&lt;out&gt;/flanks.tsv</code>。其他文件保留。</td></tr>
       <tr><td><code>--diagnostics &lt;FILE&gt;</code></td><td>可选，逐 locus 写出 JSON Lines 诊断信息（长度直方图、区域计数、联合向量）。</td></tr>
-      <tr><td><code>--flank-discovery &lt;mode|prod_v4t_d7&gt;</code></td><td>侧翼发现与测量策略，默认 <code>mode</code>。二者最终都写 <code>calls.tsv</code> 与 <code>flanks.tsv</code>。</td></tr>
+      <tr><td><code>--flank-discovery &lt;mode|cluster_consensus&gt;</code></td><td>侧翼发现与测量策略，默认 <code>mode</code>。二者最终都写 <code>calls.tsv</code> 与 <code>flanks.tsv</code>。</td></tr>
       <tr><td><code>INPUT...</code></td><td>一个或多个 FASTQ 文件/目录（必填）。目录仅扫描顶层普通文件且扩展名精确为 <code>.fastq</code>（不递归、不认 <code>.fastq.gz</code>、不认 <code>.FASTQ</code>）；显式传入文件不限制扩展名。</td></tr>
     </tbody>
   </table>
@@ -1022,8 +1022,8 @@ template_len  = rec.template_len</div>
 
 <!-- ============================================================ -->
 <section id="prod">
-  <h2 class="sec"><span class="no">11</span>替代通路 <code>prod_v4t_d7</code></h2>
-  <p>通过 <code>--flank-discovery prod_v4t_d7</code> 启用，入口 <code>flank::discover_prod_v4t_d7(seqs, barcode, primer)</code>。对每个 <code>(barcode, primer)</code> 完全独立执行。流程：精确长度聚类 → 簇共识 → SSR 识别 → 坐标映射 → 星型合并 → 代表实例与侧翼 → 读段/重复校验 → 用 flank 测量 → 分型。</p>
+  <h2 class="sec"><span class="no">11</span>替代通路 <code>cluster_consensus</code></h2>
+  <p>通过 <code>--flank-discovery cluster_consensus</code> 启用，入口 <code>flank::discover_cluster_consensus(seqs, barcode, primer)</code>。对每个 <code>(barcode, primer)</code> 完全独立执行。流程：精确长度聚类 → 簇共识 → SSR 识别 → 坐标映射 → 星型合并 → 代表实例与侧翼 → 读段/重复校验 → 用 flank 测量 → 分型。</p>
 
   <h3>11.1 聚类与参考簇选择</h3>
   <ol>
@@ -1146,7 +1146,7 @@ k = max(1, round_half_even(0.25 × anchor_len))</div></li>
       <tr><td><code>coordinate</code></td><td>固定字符串 <code>ssr_region</code></td></tr>
       <tr><td><code>n_reads</code></td><td>该 locus 在 amplicut 输出 FASTQ 中的 reads 数</td></tr>
       <tr><td><code>n_regions</code></td><td>测量阶段得到的区域数（<code>rec.regions.len()</code>）；NO_SSR 时为 0</td></tr>
-      <tr><td><code>template_len</code></td><td>mode：所选模板长度；prod：reads 长度上中位数；无模板为 0</td></tr>
+      <tr><td><code>template_len</code></td><td>mode：所选模板长度；cluster_consensus：reads 长度上中位数；无模板为 0</td></tr>
       <tr><td><code>phase_support</code></td><td>多区域定相最佳配置的联合 read 支持数；无杂合/无定相为 0</td></tr>
       <tr><td><code>region_summary</code></td><td>各区域 <code>R{idx}:{alleles}:{zygosity}:unit={unit_seq}</code>，分号连接；或无 SSR 时 <code>NO_SSR(whole):...</code></td></tr>
     </tbody>
@@ -1157,7 +1157,7 @@ k = max(1, round_half_even(0.25 × anchor_len))</div></li>
   <ul>
     <li>两种通路都会写出，排序按 <code>(barcode, primer, region_id)</code>。</li>
     <li><b>mode 通路</b> <code>mode_flanks_from_measurement</code>：对每个测量区域，从模板取 SSR 两侧各最多 25 bp，要求两侧均 ≥ 8 bp，否则跳过；填写 <code>barcode, primer, region_id = "{primer}_r{idx}", left_flank, right_flank, span, unit, motif, n_reads</code>，其余列留空。</li>
-    <li><b>prod_v4t_d7 通路</b>：37 列完整填写，列名依次为：
+    <li><b>cluster_consensus 通路</b>：37 列完整填写，列名依次为：
       <pre><code>barcode, primer, region_id, left_flank, right_flank, support, support_frac,
 unit, motif, n_reads, anchor_support_reads, anchor_frac, repeat_support_reads,
 repeat_frac, max_inter_purity, cluster_support, cluster_reads, cluster_frac,
@@ -1211,12 +1211,12 @@ locus_ms, locus_me, locus_lo, locus_hi, max_span, rep_span, span, motif_norms</c
       <tr><td>分型</td><td>lr_thresh / dlln_thresh / dlln_adj</td><td>30.0 / 0.5 / 0.40</td></tr>
       <tr><td>分型</td><td>min_minor / adj_minor / min_minor_reads</td><td>0.15 / 0.40 / 10.0</td></tr>
       <tr><td>分型</td><td>em_iter / phase_conf / pair_min_gap</td><td>25 / 5.0 / 1</td></tr>
-      <tr><td>prod</td><td>MIN_SSR_LEN / HIT_MERGE_GAP / LOCUS_MERGE_GAP</td><td>6 / 12 / 12</td></tr>
-      <tr><td>prod</td><td>MIN_CLUSTER_READS / MAX_CLUSTERS / FLANK_LEN / MIN_FLANK_LEN</td><td>3 / 12 / 25 / 8</td></tr>
-      <tr><td>prod</td><td>REF_FRAC / REF_MIN_READS / REF_MIN_LEN_DELTA</td><td>0.15 / 5 / 7</td></tr>
-      <tr><td>prod</td><td>RELIABLE_MIN_READS / RELIABLE_MIN_FRAC</td><td>5 / 0.02</td></tr>
-      <tr><td>prod</td><td>VALIDATION_ANCHOR_LEN / REPEAT_PURITY_MIN / REPEAT_TOP_INTERS</td><td>12 / 0.75 / 12</td></tr>
-      <tr><td>prod</td><td>MEASURE_ANCHOR_LEN / MIN_ANCHOR / PAD / K_FRAC / MAX_REGION_LEN</td><td>24 / 8 / 6 / 0.25 / 1500</td></tr>
+      <tr><td>cluster_consensus</td><td>MIN_SSR_LEN / HIT_MERGE_GAP / LOCUS_MERGE_GAP</td><td>6 / 12 / 12</td></tr>
+      <tr><td>cluster_consensus</td><td>MIN_CLUSTER_READS / MAX_CLUSTERS / FLANK_LEN / MIN_FLANK_LEN</td><td>3 / 12 / 25 / 8</td></tr>
+      <tr><td>cluster_consensus</td><td>REF_FRAC / REF_MIN_READS / REF_MIN_LEN_DELTA</td><td>0.15 / 5 / 7</td></tr>
+      <tr><td>cluster_consensus</td><td>RELIABLE_MIN_READS / RELIABLE_MIN_FRAC</td><td>5 / 0.02</td></tr>
+      <tr><td>cluster_consensus</td><td>VALIDATION_ANCHOR_LEN / REPEAT_PURITY_MIN / REPEAT_TOP_INTERS</td><td>12 / 0.75 / 12</td></tr>
+      <tr><td>cluster_consensus</td><td>MEASURE_ANCHOR_LEN / MIN_ANCHOR / PAD / K_FRAC / MAX_REGION_LEN</td><td>24 / 8 / 6 / 0.25 / 1500</td></tr>
     </tbody>
   </table>
 
@@ -1235,9 +1235,9 @@ locus_ms, locus_me, locus_lo, locus_hi, max_span, rep_span, span, motif_norms</c
     <li><b>平局规则</b>：候选同合取最早索引；EM 最佳对取最早出现；定相 mask 取最小 mask；模板选择长度同则字典序最小；平滑 one-hot 回退 copy 平局取更小；unit 回退平局取更小。整体偏向确定性与较小值。</li>
     <li><b>并行与顺序</b>：locus 测量用 <code>rayon par_iter</code> 并行，每个任务只读自己的 FASTQ；结果收集后再排序输出，因此输出与线程调度无关。分型用 <code>map_init(GenericBank::embedded, ...)</code> 为每个线程初始化一个带缓存的 bank（缓存只影响性能，不影响结果）。</li>
     <li><b><code>--force</code> 只管 amplicut 目录、<code>calls.tsv</code>、<code>flanks.tsv</code></b>；其他文件不会删除。诊断文件路径若已存在会被 <code>File::create</code> 覆盖。</li>
-    <li><b>prod 通路读取的 <code>template_len</code></b> 是上中位读长，而非参考共识长度；<code>RegionSpec.start=0, end=span</code> 仅作为占位，测量完全依赖 flank 锚点。</li>
-    <li><b>prod 的 <code>region_summary</code> R 编号</b>：merge 只在有区域的 locus 上生成，R 编号基于 <code>spec.idx</code> 顺序（即 <code>region_id</code> 排序后的接受顺序）。</li>
-    <li><b>min_ssr_len 的双重过滤</b>：hp_tr_finder 本身最小 3 拷贝，但 <code>build_region_specs</code> 再要求 span ≥ 6；prod 的 <code>parse_regions_from_hits</code> 也同样要求 <code>reps×unit ≥ 6</code>。</li>
+    <li><b>cluster_consensus 通路读取的 <code>template_len</code></b> 是上中位读长，而非参考共识长度；<code>RegionSpec.start=0, end=span</code> 仅作为占位，测量完全依赖 flank 锚点。</li>
+    <li><b>cluster_consensus 的 <code>region_summary</code> R 编号</b>：merge 只在有区域的 locus 上生成，R 编号基于 <code>spec.idx</code> 顺序（即 <code>region_id</code> 排序后的接受顺序）。</li>
+    <li><b>min_ssr_len 的双重过滤</b>：hp_tr_finder 本身最小 3 拷贝，但 <code>build_region_specs</code> 再要求 span ≥ 6；cluster_consensus 的 <code>parse_regions_from_hits</code> 也同样要求 <code>reps×unit ≥ 6</code>。</li>
   </ul>
 </section>
 

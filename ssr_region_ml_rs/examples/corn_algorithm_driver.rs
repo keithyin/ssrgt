@@ -1,4 +1,4 @@
-//! Development-time validation driver: run the `prod_v4t_d7` flank discovery,
+//! Development-time validation driver: run the `cluster_consensus` flank discovery,
 //! measurement and genotyping code paths over pre-cut per-locus FASTQ files.
 //!
 //! This bypasses only the amplicut stage so the Rust algorithm can be compared
@@ -107,7 +107,7 @@ fn main() -> Result<()> {
                     repeat_normalize: false,
                     ..MeasureParams::default()
                 };
-                flank::discover_prod_v4t_d7(&seqs, barcode, primer, &params).with_context(ctx)
+                flank::discover_cluster_consensus(&seqs, barcode, primer, &params).with_context(ctx)
             },
         )
         .collect::<Result<Vec<_>>>()?;
@@ -120,7 +120,7 @@ fn main() -> Result<()> {
     }
 
     let opts = GenotypeOpts {
-        // Preserve field-for-field parity with the Python prod_v4t_d7 reference.
+        // Preserve field-for-field parity with the Python cluster_consensus reference.
         modal_guard: false,
         ..GenotypeOpts::default()
     };

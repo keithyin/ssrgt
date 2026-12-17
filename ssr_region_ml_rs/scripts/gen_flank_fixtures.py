@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Development-time generator for prod_v4t_d7 golden fixtures.
+"""Development-time generator for cluster_consensus golden fixtures.
 
 Uses the validated Python cluster_consensus pipeline and the e2e flank
 measurement harness on three small real corn amplicons, and writes

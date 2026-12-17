@@ -131,10 +131,10 @@ mod tests {
 }
 
 // ---------------------------------------------------------------------------
-// hp_tr_finder 0.9-compatible k-mer finder (used by prod_v4t_d7 parity).
+// hp_tr_finder 0.9-compatible k-mer finder (used by cluster_consensus parity).
 // 0.12 keeps overlapping same-motif chains; 0.9 dropped later overlapping
-// chains (regex non-overlap semantics).  The Python prod_v4t_d7 reference was
-// generated with the installed hp_tr_finder CLI 0.9.0, so prod_v4t_d7 uses
+// chains (regex non-overlap semantics).  The Python cluster_consensus reference was
+// generated with the installed hp_tr_finder CLI 0.9.0, so cluster_consensus uses
 // this deterministic equivalent while the default `mode` pipeline keeps the
 // existing 0.12 library adapter above.
 // ---------------------------------------------------------------------------

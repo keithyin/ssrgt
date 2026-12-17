@@ -12,9 +12,9 @@ pub enum FlankDiscovery {
     #[value(name = "mode")]
     #[default]
     Mode,
-    /// Per-amplicon allele-cluster consensus flank discovery (prod_v4t_d7).
-    #[value(name = "prod_v4t_d7")]
-    ProdV4tD7,
+    /// Per-amplicon allele-cluster consensus flank discovery (cluster_consensus).
+    #[value(name = "cluster_consensus", alias = "prod_v4t_d7")]
+    ClusterConsensus,
 }
 
 /// SSR-region panel-kernel genotyping from demultiplexed barcode FASTQ files.
@@ -57,7 +57,7 @@ pub struct Cli {
     /// grid-snapped histogram mode and either the mode allele lies beyond panel
     /// copy support while the ML allele is in-range, or the per-read ML
     /// log-likelihood margin is at most `--modal-margin-per-read`, call the
-    /// mode allele instead. Het calls are unchanged; ignored by prod_v4t_d7.
+    /// mode allele instead. Het calls are unchanged; ignored by cluster_consensus.
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub modal_guard: bool,
 
