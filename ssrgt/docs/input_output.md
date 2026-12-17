@@ -20,8 +20,8 @@
 (4) 输出：
         ├─ <out_dir>/calls.tsv                         （始终写）
         ├─ <out_dir>/flanks.tsv                        （始终写）
-        ├─ <out_dir>/<--diagnostics path>              （可选）
-        └─ <out_dir>/<--catalog-diagnostics path>      （可选，仅 prod_catalog_v1）
+        ├─ <--diagnostics path>                       （可选，直接写到指定路径）
+        └─ <--catalog-diagnostics path>               （可选，仅 prod_catalog_v1，直接写到指定路径）
 ```
 
 所有阶段数据保存在内存中；除上文列出的文件和 amplicut / primer-cluster 自带的报告文件外，不写中间工作文件。
@@ -163,8 +163,8 @@ PG01,ACGTACGTACGTACGTACGT,TTGCAAGCTTGCAAGCTTGC
 │   └── amplicut_run.json
 ├── calls.tsv                                  # 每个 barcode × primer 一行
 ├── flanks.tsv                                 # 每个被接受的 SSR flank 对一行
-├── <--diagnostics 指定的文件>                  # 可选，JSON Lines
-├── <--catalog-diagnostics 指定的文件>          # 可选，仅 prod_catalog_v1
+├── <--diagnostics 指定的路径>                 # 可选，直接写到该路径（不强制位于 out_dir 下）
+├── <--catalog-diagnostics 指定的路径>         # 可选，仅 prod_catalog_v1，直接写到该路径
 └── primer_cluster/                            # 默认开启（--primer-cluster-filter true；关闭时不存在；或自定义目录）
     ├── primer_clusters.tsv
     ├── primer_consensus.fasta
@@ -207,7 +207,7 @@ present_cluster_loci  max_ratio  allelic_band_fraction  total_locus_reads
 | `sample` | barcode。 |
 | `primer` | 规范引物名。 |
 | `cluster_id` | 簇编号，如 `exact`、`m1_...`。 |
-| `class` | 簇的原始分类标签（`EXACT` 或错配等级 `m1`/`m2` 等）。 |
+| `class` | 簇的原始分类标签：`EXACT` 或 `MISMATCH`（`m1`/`m2` 等错配等级体现在 `cluster_id` 中）。 |
 | `n_reads` | 该簇 reads 数。 |
 | `frac_of_locus` | 该簇占该 locus 总 reads 的比例（4 位小数）。 |
 | `match_signature` | 规范引物端错配 signature，例如 `F:sub@21:G>T(3p);R:exact`。 |
@@ -252,7 +252,7 @@ present_cluster_loci  max_ratio  allelic_band_fraction  total_locus_reads
 
 #### 3.3.4 分流 FASTQ
 
-- `filtered/`：`MAIN`、`CANDIDATE_ALLELE` 始终保留；`REVIEW` 仅在 `--primer-cluster-review-in-genotyping true` 时保留。每个 `(barcode, primer)` 都会写出一个文件（可能为空）。
+- `filtered/`：`MAIN`、`CANDIDATE_ALLELE` 始终保留；`REVIEW` 仅在 `--primer-cluster-review-in-genotyping true` 时保留。仅当该 `(barcode, primer)` 存在 `amplicut` 源 FASTQ（即有匹配 reads）时才写出文件，文件可能为空；无 reads 的位点不生成文件，下游按 0 reads 处理。
 - `offtarget/`：`PARALOG_OFF_TARGET` reads；仅非空时写出。
 - `review/`：`REVIEW` reads；仅非空时写出。
 - `NOISE` reads 不进入任何输出 FASTQ。
@@ -322,7 +322,7 @@ max_span  rep_span  span  motif_norms
 - **`template_ssr`**：对每个最终测量区域（含读段反馈细化后的坐标），从模板 SSR 两侧各取最多 25 bp，要求左右 flank 均 ≥ 8 bp，否则跳过。只填写：
   `barcode`、`primer`、`region_id = "<primer>_r<idx>"`、`left_flank`、`right_flank`、`span`、`unit`、`motif`、`n_reads`（该 locus 测量 reads 数）；其余列留空。
 - **`cluster_consensus`**：37 列全部填写；`region_id = "<primer>_l<li>"`。
-- **`prod_catalog_v1`**：同样输出 37 列；`region_id = "<primer>_l<li>"`；开启 `--catalog-branch-flanks true` 时，对 `boundary_allele_specific` 位点额外输出，`region_id = "<primer>_l<li>_a<allele_idx>"`。`flank_source ∈ {catalog_ref, catalog_allele, catalog_branch}`。其中 `support` 为最高频测量长度 reads 数、`support_frac = support / n_used_reads`；`anchor_support_reads`/`repeat_support_reads` 等于观测 reads 数 `n_obs`，`anchor_frac`/`repeat_frac = n_obs / n_raw_reads`；`cluster_support = support`、`cluster_reads = n_obs`、`cluster_frac = support / n_raw_reads`；`mode_detected = ref_detected`（0/1）；`is_hard_candidate = !ref_detected`；`max_inter_purity` 为模板区域重复纯度。注意 `--catalog-gate shadow` 下 `flanks.tsv` 实际内容来自 `cluster_consensus`（默认 `hybrid` 按门控选择 catalog 或 `cluster_consensus`）。
+- **`prod_catalog_v1`**：同样输出 37 列；`region_id = "<primer>_l<li>"`；开启 `--catalog-branch-flanks true` 时，对 `boundary_allele_specific` 位点额外输出，`region_id = "<primer>_l<li>_a<allele_idx>"`。`flank_source`：catalog 通路为 `catalog_ref` / `catalog_allele` / `catalog_branch`；`hybrid` 门控回退到 `cluster_consensus` 时为 `ref` / `allele` / `allele_weak`。其中（catalog 通路行）`support` 为最高频测量长度 reads 数、`support_frac = support / n_used_reads`；`anchor_support_reads`/`repeat_support_reads` 等于观测 reads 数 `n_obs`，`anchor_frac`/`repeat_frac = n_obs / n_raw_reads`；`cluster_support = support`、`cluster_reads = n_obs`、`cluster_frac = support / n_raw_reads`；`mode_detected = ref_detected`（0/1）；`is_hard_candidate = !ref_detected`；`max_inter_purity` 为模板区域重复纯度。注意 `--catalog-gate shadow` 下 `flanks.tsv` 实际内容来自 `cluster_consensus`（默认 `hybrid` 按门控选择 catalog 或 `cluster_consensus`，按实际选中通路填写各列）。
 
 #### 列定义（`cluster_consensus` 为完整定义；列义以该策略为准）
 
