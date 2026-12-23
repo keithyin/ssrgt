@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ssrgt 默认流程：问题与解决思路</title>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --ink: #1c2430;
+    --muted: #5d6878;
+    --line: #dfe5ee;
+    --accent: #1d4ed8;
+    --accent-soft: #eef3ff;
+    --green: #047857;
+    --green-soft: #ecfdf5;
+    --amber: #b45309;
+    --amber-soft: #fff8eb;
+    --red: #b91c1c;
+    --red-soft: #fef2f2;
+    --violet: #6d28d9;
+    --violet-soft: #f5f3ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+            "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15.5px;
+    line-height: 1.78;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    max-width: 1360px;
+    margin: 0 auto;
+  }
+  aside.toc {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 28px 14px 32px 22px;
+    border-right: 1px solid var(--line);
+    background: rgba(255,255,255,.74);
+    backdrop-filter: blur(8px);
+  }
+  aside.toc .brand {
+    font-weight: 750;
+    font-size: 13px;
+    letter-spacing: .06em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+  aside.toc a {
+    display: block;
+    padding: 5px 8px;
+    border-radius: 7px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13.4px;
+    line-height: 1.45;
+  }
+  aside.toc a:hover { background: var(--accent-soft); color: var(--accent); }
+  aside.toc .sub a { font-size: 12.7px; padding: 3px 8px 3px 18px; }
+  main { padding: 38px 48px 82px; min-width: 0; }
+  header.hero {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 26px;
+    margin-bottom: 30px;
+  }
+  .eyebrow {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 750;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  h1 { margin: 0 0 12px; font-size: 31px; line-height: 1.28; letter-spacing: -.01em; }
+  .lede { color: var(--muted); max-width: 840px; margin: 0; }
+  h2 {
+    font-size: 23px;
+    margin: 48px 0 14px;
+    padding-top: 8px;
+    letter-spacing: -.005em;
+  }
+  h2 .num { color: var(--accent); margin-right: 8px; }
+  h3 { font-size: 18px; margin: 30px 0 10px; }
+  h4 { font-size: 15.5px; margin: 20px 0 8px; }
+  p { margin: 10px 0; }
+  a { color: var(--accent); }
+  ul, ol { padding-left: 22px; }
+  li { margin: 5px 0; }
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: #eef1f6;
+    border: 1px solid #e2e7f0;
+    border-radius: 5px;
+    padding: 1px 5px;
+    white-space: nowrap;
+  }
+  pre {
+    background: #101826;
+    color: #e6eefb;
+    padding: 16px 18px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.65;
+    margin: 14px 0;
+  }
+  pre code { background: none; border: 0; padding: 0; color: inherit; white-space: pre; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 22px;
+    margin: 16px 0;
+    box-shadow: 0 1px 2px rgba(16,24,40,.03);
+  }
+  /* Problem / solution framing */
+  .block {
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    overflow: hidden;
+    margin: 20px 0 26px;
+    background: var(--panel);
+    box-shadow: 0 1px 2px rgba(16,24,40,.03);
+  }
+  .block > .row {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 16px;
+    padding: 14px 20px;
+  }
+  .block > .row + .row { border-top: 1px solid var(--line); }
+  .block .label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .05em;
+    padding-top: 3px;
+    white-space: nowrap;
+  }
+  .block .row.problem { background: #fffbf5; }
+  .block .row.problem .label { color: var(--amber); }
+  .block .row.idea { background: #f8fbff; }
+  .block .row.idea .label { color: var(--accent); }
+  .block .row.how { background: #ffffff; }
+  .block .row.how .label { color: var(--green); }
+  .block .row.limit { background: #fbfaff; }
+  .block .row.limit .label { color: var(--violet); }
+  .block .row > div:last-child > :first-child { margin-top: 0; }
+  .block .row > div:last-child > :last-child { margin-bottom: 0; }
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 12px 16px;
+    border-radius: 0 9px 9px 0;
+    margin: 16px 0;
+  }
+  .callout.warn { border-color: #d97706; background: var(--amber-soft); }
+  .callout.ok { border-color: #059669; background: var(--green-soft); }
+  .callout strong:first-child { display: block; margin-bottom: 2px; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0 18px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 14px;
+  }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f1f4f9; font-weight: 650; color: #334155; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .tag {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 750;
+    padding: 1px 7px;
+    border-radius: 999px;
+    vertical-align: 1px;
+    white-space: nowrap;
+  }
+  .tag.ok { background: var(--green-soft); color: var(--green); }
+  .tag.warn { background: var(--amber-soft); color: var(--amber); }
+  .tag.info { background: var(--accent-soft); color: var(--accent); }
+  .tag.violet { background: var(--violet-soft); color: var(--violet); }
+  .tag.red { background: var(--red-soft); color: var(--red); }
+  .chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 16px 0 22px;
+  }
+  .chain .node {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px 12px;
+    font-size: 13.5px;
+    line-height: 1.4;
+  }
+  .chain .node b { display: block; font-size: 12px; color: var(--accent); }
+  .chain .arrow { color: #9aa6b6; font-weight: 700; }
+  .src { font-size: 12.5px; color: var(--muted); font-family: var(--mono); }
+  .footnote { color: var(--muted); font-size: 13px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
+  .pill {
+    font-size: 12.5px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 4px 11px;
+    color: #334155;
+  }
+  .pill b { color: var(--accent); }
+  .question-list {
+    counter-reset: q;
+    list-style: none;
+    padding: 0;
+    margin: 14px 0 20px;
+  }
+  .question-list li {
+    position: relative;
+    padding: 9px 14px 9px 46px;
+    margin: 8px 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+  }
+  .question-list li::before {
+    counter-increment: q;
+    content: "Q" counter(q);
+    position: absolute;
+    left: 13px;
+    top: 10px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--amber);
+  }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    aside.toc {
+      position: static;
+      height: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      padding: 15px 20px;
+    }
+    aside.toc .sub { display: none; }
+    aside.toc a { display: inline-block; }
+    main { padding: 26px 20px 60px; }
+    .block > .row { grid-template-columns: 1fr; gap: 4px; }
+  }
+  @media print {
+    aside.toc { display: none; }
+    .layout { display: block; }
+    main { padding: 0; }
+    body { background: #fff; font-size: 11pt; }
+    .block, .panel, table { box-shadow: none; break-inside: avoid; }
+    h2 { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<aside class="toc">
+  <div class="brand">ssrgt · Problem → Solution</div>
+  <a href="#goal">核心目标与难点</a>
+  <a href="#s1">1 · 先按位点拆开 reads</a>
+  <a href="#s2">2 · 清除混进来的假信号</a>
+  <a href="#s3">3 · 测出每个 read 的 SSR 长度</a>
+  <a class="sub" href="#s3-catalog">catalog 路线</a>
+  <a class="sub" href="#s3-gate">hybrid 门控</a>
+  <a class="sub" href="#s3-cc">cluster_consensus 回退</a>
+  <a href="#s4">4 · 从长度分布判断基因型</a>
+  <a class="sub" href="#s4-region">单区域判定</a>
+  <a class="sub" href="#s4-phase">多区域定相</a>
+  <a class="sub" href="#s4-nossr">无 SSR 回退</a>
+  <a href="#s5">5 · 如何验证与排查结果</a>
+  <a href="#design">设计主线回顾</a>
+</aside>
+
+<main>
+
+<header class="hero" id="top">
+  <span class="eyebrow">Design Rationale · Default Pipeline</span>
+  <h1>ssrgt 默认流程：它在解决什么问题，以及怎么解决</h1>
+  <p class="lede">
+    本文不按函数调用顺序罗列参数，而是围绕一条主线展开：给定按 barcode 拆分的 FASTQ 和引物表，
+    如何可靠地得到每个 <code>(sample, primer)</code> 的 SSR 等位基因长度与合子性。
+    每一节先说明这一步面对的实际困难，再解释默认算法为什么这样设计，以及它能做到什么、不能保证什么。
+  </p>
+  <div class="pill-row">
+    <span class="pill"><b>默认策略</b> prod_catalog_v1 + hybrid</span>
+    <span class="pill"><b>默认过滤</b> primer-cluster on</span>
+    <span class="pill"><b>默认分型</b> panel kernel + EM + phasing</span>
+  </div>
+</header>
+
+<!-- ============================================================ -->
+<h2 id="goal"><span class="num">§</span>核心目标与五个现实难点</h2>
+
+<p>最终要回答的问题可概括为：</p>
+<div class="panel">
+  <strong>对每个样本、每个 SSR 引物对：</strong>在该位点上，两条同源染色体各携带多长的 SSR 等位基因？是一条还是两条不同长度？证据不足时是否应该明确给出 <code>no_call</code> 而不是硬猜？
+</div>
+
+<p>这个问题看似只是“统计 read 长度”，但实际数据里至少存在五个难点，后面每个阶段基本都在对应其中之一：</p>
+
+<ol class="question-list">
+  <li><strong>信号混杂：</strong>一个 barcode 的 FASTQ 里混着很多引物对的扩增子，还可能混入旁系同源、off-target 扩增、引物端错配产物和低质量 reads。</li>
+  <li><strong>测量对象难定位：</strong>SSR 只是扩增子中的一小段。不能拿整条 read 长度当等位基因长度（引物、侧翼、多个区域都会干扰）；而 SSR 在序列比对里又具有高度重复、边界比对位置不唯一的问题。</li>
+  <li><strong>位点结构差异大：</strong>有的位点只有一个简单重复，有的有多个 SSR、复合 motif、等位基因特异性边界；单一固定模板或单一坐标锚定在不同位点上可能失效。</li>
+  <li><strong>观测长度 ≠ 真实基因型：</strong>PCR stutter、测序 indel、低深度采样都会制造与主峰相邻的小峰，简单“取最高峰”或“取两个峰”会误判纯合/杂合。</li>
+  <li><strong>多样本、多区域必须可复现：</strong>多区域时各区域属于同一条 read/单倍型，不能独立相加；结果还需要能排序、能诊断、能解释为什么这样判。</li>
+</ol>
+
+<div class="chain">
+  <div class="node"><b>难点 1</b>reads 混杂</div>
+  <span class="arrow">→</span>
+  <div class="node"><b>阶段 1–2</b>amplicut 拆分 + primer-cluster 分流</div>
+  <span class="arrow">→</span>
+  <div class="node"><b>难点 2–3</b>定位与长度测量</div>
+  <span class="arrow">→</span>
+  <div class="node"><b>阶段 3</b>catalog / cluster_consensus</div>
+  <span class="arrow">→</span>
+  <div class="node"><b>难点 4–5</b>基因型判定</div>
+  <span class="arrow">→</span>
+  <div class="node"><b>阶段 4</b>误差核 + EM + 定相</div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1"><span class="num">1</span>先按位点拆开 reads：amplicut 解决“混杂”问题</h2>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>输入是“每个 barcode 一个 FASTQ”，但一个样本里实际包含多个引物对的扩增产物；同一条 read 还可能同时含两个扩增子片段，方向也可能相反。后续所有测量都必须在“某个引物对的目标扩增子”上进行，否则长度分布会被其他位点污染。</p>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>在进入任何 SSR 逻辑之前，先用引物序列做一次严格的“按引物对拆分”：一条 read 必须能在两端匹配到同一对引物的正向 / 反向互补序列，才归入该 <code>(barcode, primer)</code>；同时统一方向、切开一条 read 中的多个扩增子、过滤质量或长度不合理的片段。</p>
+    </div>
+  </div>
+  <div class="row how">
+    <div class="label">具体做法</div>
+    <div>
+      <p>由 <code>run_amplicut()</code>（<span class="src">src/amplicut_stage.rs:78</span>）固定执行：</p>
+      <ul>
+        <li><code>max_edits=2</code>：引物端最多容忍 2 个编辑——给测序错误留余量，但不会把完全不相关的序列吸进来；</li>
+        <li><code>normalize_orientation=true</code>：统一成“正向引物在前”的方向；</li>
+        <li><code>split_multi=true</code>：一条 read 里若有多个扩增子，切成多条独立记录；</li>
+        <li><code>trim_primer=false</code>：保留引物序列——后续阶段还要重新检查引物匹配情况；</li>
+        <li>质量与结构门槛：<code>min_read_q=20</code>、<code>min_inner_len=15</code>、<code>min_span=50</code>、<code>max_span=800</code>；</li>
+        <li><code>keep_unmatched=false</code>：不匹配任何引物对的 reads 直接丢弃。</li>
+      </ul>
+      <p>输出 <code>&lt;out_dir&gt;/amplicut/&lt;barcode&gt;__&lt;primer&gt;.fastq</code>。某个组合没有匹配 reads 时文件不生成，后续按 0 reads 处理。</p>
+    </div>
+  </div>
+  <div class="row limit">
+    <div class="label">留下的问题</div>
+    <div>
+      <p>“允许 2 个编辑”意味着引物端有错配的旁系同源或 off-target 产物也可能被拆进同一个文件。amplicut 只保证“像这个引物对”，不负责判断“是不是这个位点的真实等位基因”。这正是阶段 2 要解决的问题。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s2"><span class="num">2</span>清除混进来的假信号：primer-cluster 解决“扩增产物身份”问题</h2>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>拆分后的文件里，除了目标位点的真实等位基因，还可能有：</p>
+      <ul>
+        <li><strong>旁系同源 / off-target：</strong>引物端存在固定错配但整体能扩增，非 SSR 序列与主目标明显不同；</li>
+        <li><strong>候选同源等位基因：</strong>引物位点本身就存在真实的多态性，序列与主目标高度同源，只是引物端带固定错配；</li>
+        <li><strong>低比例噪声：</strong>偶然的引物端测序错误，reads 少、consensus 不稳定。</li>
+      </ul>
+      <p>如果这些 reads 全部进入 SSR 长度统计，它们会伪造出“第三个等位基因”或异常长度峰，直接影响纯合/杂合判定。</p>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>回到每条 read 的两端，把“引物是怎么错配的”抽象成一个可比较的签名（signature）。<strong>同一真实来源的分子会共享相同的引物端错配模式</strong>，而随机测序错误会分散；再看这个签名在本次 run 的多个样本中如何出现、占各 locus 的比例如何变化，从而区分“真等位基因”与“旁系同源/off-target/噪声”。</p>
+    </div>
+  </div>
+  <div class="row how">
+    <div class="label">具体做法</div>
+    <div>
+      <p>由 <code>primer_cluster::run()</code>（<span class="src">src/primer_cluster.rs:1805</span>）分两遍完成：</p>
+      <h4>(1) 逐 locus 提取引物签名并聚簇</h4>
+      <ul>
+        <li>对每条 read，把正向引物对齐到 read 前缀，把 <code>rc(反向引物)</code> 对齐到 read 后缀，记录每个 sub/del/ins 的位置以及是否在 3' 端 5 bp 窗口，输出类似 <code>F:sub@21:G&gt;T(3p);R:exact</code> 的签名；</li>
+        <li>相同签名的 reads 归为一簇：完全匹配为 <code>exact</code>，否则为 <code>m1</code>、<code>m2</code>、…；</li>
+        <li>每簇用 <code>build_consensus()</code> 构建 consensus：先取簇内最高频序列作 backbone，其余序列全局比对后逐列多数投票（插入/缺失也参与投票）。这一步把同一簇里的随机测序错误“平均掉”，得到该簇的代表序列；</li>
+        <li>统计与 consensus identity ≥ 0.95 的 reads 比例 <code>consensus_frac</code>，衡量簇内一致性。</li>
+      </ul>
+      <h4>(2) 用跨样本比例分布识别旁系同源</h4>
+      <ul>
+        <li>对每个 <code>(primer, signature)</code> 统计 <code>cross_sample_presence</code>（在多少比例的有 reads locus 中出现）；</li>
+        <li>在出现的 locus 上收集该簇的 read 占比 ratio，看它是否倾向于落在等位分担区间（0.35–0.65 或 ≥0.75）：
+          <ul>
+            <li>落在合理等位区间比例 ≥ 50% → <code>allelic_segregation</code>；</li>
+            <li>否则 → <code>continuous</code>。</li>
+          </ul>
+        </li>
+        <li>设计动机：真实等位基因在样本间应表现为“有/无”或杂合 0.5 左右，并逐步分离；旁系同源扩增效率不同，比例会在样本间连续漂移。</li>
+      </ul>
+      <h4>(3) 分类与分流</h4>
+      <p>与主簇比较时，排除引物区与 SSR 区（SSR 边界外扩 5 bp，避免重复区比对歧义被误算成差异），只看非 SSR 区域的真实差异，再按顺序判定：</p>
+      <table>
+        <thead><tr><th>顺序</th><th>判定依据</th><th>分类</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>完全精确引物匹配</td><td><span class="tag ok">MAIN</span></td></tr>
+          <tr><td>2</td><td>reads &lt; 10 / consensus_frac &lt; 0.80 / signature_frac &lt; 0.80</td><td><span class="tag warn">NOISE</span></td></tr>
+          <tr><td>3</td><td>非 SSR identity ≤ 0.90，或非引物非 SSR 差异超过 allowance</td><td><span class="tag red">PARALOG_OFF_TARGET</span></td></tr>
+          <tr><td>4</td><td>跨样本 presence ≥ 0.80 且 ratio 分布为 continuous</td><td><span class="tag red">PARALOG_OFF_TARGET</span></td></tr>
+          <tr><td>5</td><td>ratio 为 continuous 且出现在 ≥ 2 个 locus</td><td><span class="tag red">PARALOG_OFF_TARGET</span></td></tr>
+          <tr><td>6</td><td>非 SSR identity ≥ 0.95、差异未超 allowance，且有等位分离证据</td><td><span class="tag info">CANDIDATE_ALLELE</span></td></tr>
+          <tr><td>7</td><td>其余规则未能解释</td><td><span class="tag violet">REVIEW</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="row limit">
+    <div class="label">如何影响下游</div>
+    <div>
+      <p>默认只把 <code>MAIN</code> 与 <code>CANDIDATE_ALLELE</code> 写入 <code>primer_cluster/filtered/</code> 并送入测量；<code>PARALOG_OFF_TARGET</code> 进 <code>offtarget/</code>，<code>REVIEW</code> 默认进 <code>review/</code>，<code>NOISE</code> 丢弃。因此默认 <code>calls.tsv</code> 的 <code>n_reads</code> 是过滤后的 reads 数。代价是：如果有真实等位基因被规则误分到 <code>REVIEW</code>，默认不会参与分型，需要通过 <code>primer_clusters.tsv</code> 和 QC JSON 检查，必要时用 <code>--primer-cluster-review-in-genotyping true</code> 保留。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s3"><span class="num">3</span>测出每个 read 的 SSR 长度：为什么默认先用 catalog，又为什么需要回退</h2>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>拿到干净的位点 reads 后，核心测量问题是：<strong>对每条 read，准确确定 SSR 区域的长度</strong>。难在三点：</p>
+      <ul>
+        <li>reads 里仍然带着引物（amplicut <code>trim_primer=false</code>），不能直接用整条 read 长度；</li>
+        <li>SSR 是串联重复，在比对中 indel 可以落在重复区的任何位置，比对边界本身不稳定；</li>
+        <li>某些位点等位基因之间在 SSR 两侧 flank 就存在差异（边界等位基因特异性），或同时有多个 SSR locus，加之外显子/旁系结构不同，单一固定模板容易测偏。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>默认策略 <code>prod_catalog_v1</code> 先不预设“哪个序列是唯一模板”，而是从当前 locus 的所有 reads 中构建一个<strong>本扩增子等位基因目录（catalog）</strong>：把真正高频的等位基因找出来，在多个等位基因上分别发现 SSR 并映射回统一的 backbone 坐标系，得到该位点共享的 locus 定义。然后根据位点的结构复杂程度，决定是用这套 catalog 坐标测量，还是回退到更稳健的长度簇共识方法。</p>
+    </div>
+  </div>
+</div>
+
+<h3 id="s3-catalog">3.1 默认 catalog 路线如何工作</h3>
+
+<h4>第一步：自动去引物，统一到 insert 坐标</h4>
+<p>目的：让后续坐标和长度都只描述扩增子内部，不受引物长度和引物端变异影响。</p>
+<ul>
+  <li><code>--catalog-primer-mode auto</code> 下，对每条 read 尝试剪掉 5' 端正向引物和 3' 端 <code>rc(反向引物)</code>，允许 3 个编辑、两侧 6 bp slack，剪后 insert 必须 ≥ 15 bp；</li>
+  <li>为什么需要回退：输入数据可能已经由上游软件去掉了引物。若成功剪切的 reads 为 0 或比例 &lt; 5%，说明引物很可能已不存在，就切到 <code>insert_only</code>，把原始 reads 当 insert 使用。</li>
+</ul>
+
+<h4>第二步：构建等位基因 catalog——解决“模板从哪来”</h4>
+<p>由 <code>build_catalog()</code>（<span class="src">src/allele_catalog.rs:542</span>）完成：</p>
+<ul>
+  <li><strong>选 backbone：</strong>先取 reads 长度分布的众数长度（并列取较短），在 <code>[0.5×, 1.5×]</code> 长度带内，从 support ≥ <code>max(5, 0.30 × 带内最大频次)</code> 的序列中选最长者作 backbone（并列取字典序最小）。这样 backbone 是“有足够支持的高频主等位”，不会被低支持长异常产物带偏；</li>
+  <li><strong>按 CIGAR 事件签名去噪：</strong>其他精确序列全局比对到 backbone，按非 match 编辑事件及其位置分组。同签名的不同碱基变化视为同一真实等位上的测序错误变体，合并 support 并取组内频次最高者作代表。这样既保留真实 indel/替换等位，又不被同一位置的不同测序错误淹没；</li>
+  <li><strong>过滤目录成员：</strong>support ≥ <code>max(3, ceil(0.005 × n_inserts))</code>、长度在 <code>[0.25×, 2.5×]</code> 众数长度带内，最多 32 个成员（含 backbone）。过短或过长的二聚体 / 重排产物在这一步被挡掉。</li>
+</ul>
+
+<h4>第三步：在 catalog 上发现 SSR locus，并映射到共同坐标</h4>
+<p>由 <code>build_loci()</code>（<span class="src">src/allele_catalog.rs:766</span>）完成：</p>
+<ul>
+  <li>在每个 catalog 成员上用 <code>find_ssr_hits_v09_min_copies(seq, 3)</code> 发现 SSR：unit 长度 2–6、至少 3 个完整重复、去旋转重复与嵌套包含；再合并为区域（<code>min_ssr_len=6</code>、<code>hit_merge_gap=12</code>）；</li>
+  <li>每个成员上的 SSR 区域通过它到 backbone 的全局 CIGAR 坐标映射回 backbone 坐标系；</li>
+  <li><code>merge_loci()</code> 把不同成员上重叠或间隔 ≤ 12 bp 的 SSR 实例合并成同一个 locus；</li>
+  <li>异常保护：丢弃 span &gt; 1500 bp 的实例；对非 backbone 实例，若 span &gt; 3 × 众数 span 且 support &lt; <code>max(ceil(0.15 × max_support), 5)</code>，也丢弃——防止个别重排/嵌合 reads 造出一个假 locus；</li>
+  <li>每个 locus 选一个代表实例：优先 backbone 实例（按 span 最大、起点最小），否则取高支持实例（support 最大、span 最大），用来定义该 locus 的典型长度与模板位置。</li>
+</ul>
+
+<h4>第四步：计算跨等位基因结构特征——判断这个位点“难不难”</h4>
+<p>这些特征不影响单个 read 的直接计数，但决定 hybrid 门控是否信任 catalog：</p>
+<ul>
+  <li>只使用 support ≥ <code>max(10, 0.05 × n_inserts)</code> 的可靠等位基因（若没有则用全部），避免低支持测序错误干扰判断；</li>
+  <li>取每个等位基因 SSR 两侧 30 bp flank，计算左侧公共后缀 <code>lcs</code> 与右侧公共前缀 <code>lcp</code>。公共 flank 越长，说明各等位基因共享同一套外侧序列，简单锚定越可靠；</li>
+  <li><code>low_public_flank</code>：公共 flank 短于 15 bp（而实际存在 ≥ 15 bp flank）；</li>
+  <li><code>boundary_allele_specific</code>：按 SSR 邻近 10 bp 边界序列分组，组数 &gt; 1，即不同等位基因紧邻 SSR 的序列就不同；</li>
+  <li><code>compound_instability</code>：恰好 2 个可靠等位基因、span 只差 1 bp，且任一 motif 是复合 motif（含 <code>;</code> 或 <code>,</code>）——这种情况 1 bp 差异可能来自复合重复的结构变化而非简单拷贝数变化，测量规则容易误判，因此门控不信任 catalog。</li>
+</ul>
+
+<h4>第五步：默认 <code>tract</code> 测量——解决“SSR 边界比对不稳”</h4>
+<p>由 <code>measure_catalog()</code>（<span class="src">src/allele_catalog.rs:1038</span>）完成。核心思想是：<strong>用比对定位大概窗口，但长度取 read 上真实重复 tract 的跨度</strong>。</p>
+<ol>
+  <li>每条 insert 自身先用 <code>min_copies=3</code> 发现一遍 SSR，得到该 read 上真实存在的重复 tract 列表；</li>
+  <li>把 read 用 edlib Infix 比对到对应模板（通常是 backbone），通过 CIGAR 的 <code>t_to_q_map</code> 把 locus 区间 <code>[tmpl_start, tmpl_end)</code> 映射到 read 坐标 <code>[qs, qe)</code>；</li>
+  <li>初始长度差为 <code>qe − qs</code>；</li>
+  <li>先尝试 <code>normalize::normalize_read_len</code> 做重复边界规范化；</li>
+  <li>再调用 <code>tract_best_span()</code>：在 read 自身的 SSR tract 中找与 <code>[qs, qe)</code> 重叠最多者，若存在正重叠，就用它的 <code>span</code> 覆盖测量值；无重叠才退回前面的 CIGAR + normalize 结果；</li>
+  <li>长度需在 <code>0..=1500</code>，否则记入 <code>n_missing</code>；</li>
+  <li>多 locus 时，若一条 read 在所有 locus 都成功测量，把各 locus 长度组成向量累计进 <code>vec_counts</code>，供后续定相。</li>
+</ol>
+<div class="callout warn">
+  <strong>为什么需要“tract”而不是只信 CIGAR 差值？</strong>
+  在纯串联重复区里，一个碱基的插入比对到重复区的哪个位置是任意的，CIGAR 映射出的区间端点可能偏一个 motif。直接找 read 上真实连续重复的 tract 并取跨度，更接近生物学上的重复区长度。若 tract 被锚点或比对窗口切断，前一步的 normalize 结果提供兜底。
+</div>
+
+<h3 id="s3-gate">3.2 为什么还需要 hybrid 门控</h3>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>catalog 擅长处理等位边界不一致、复杂多 locus 的情况，但它也会为每个位点构建更复杂的坐标体系和模板选择；对于结构普通的位点，这条路线未必比成熟的 <code>cluster_consensus</code> 更稳，反而可能引入不必要的选择偏差。</p>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>让 catalog 先算完结构与特征，<strong>只有当这个位点确实表现出“单模板锚定会吃力”的结构缺陷时，才采用 catalog 的测量与 flanks；否则回退 <code>cluster_consensus</code></strong>。同时设置保护：compound 1 bp 异质性场景不信任 catalog。</p>
+    </div>
+  </div>
+  <div class="row how">
+    <div class="label">判定公式</div>
+    <div>
+<pre><code>structural_defect = n_loci &gt;= 3 &amp;&amp; (any_low_public_flank || any_boundary_specific)
+threshold_met     = structural_defect &amp;&amp; !any_compound_instability
+
+采用 catalog ⇔ threshold_met &amp;&amp; !measurement.regions.is_empty()
+否则回退 cluster_consensus（重新测量并生成 flanks）</code></pre>
+      <p><code>gate_reason</code> 会记录回退原因：<code>n_loci_lt_3</code>、<code>compound_1bp_guard</code>、<code>boundary_allele_specific</code>、<code>low_public_flank</code>、<code>gate_false</code>、<code>catalog_empty</code>。若开启 <code>--catalog-diagnostics</code>，可以逐 locus 看到走了哪条通路。</p>
+    </div>
+  </div>
+  <div class="row limit">
+    <div class="label">实际影响</div>
+    <div>
+      <p>因此默认配置下，<strong>大多数普通位点实际走的是 <code>cluster_consensus</code></strong>；只有发现 ≥ 3 个 SSR locus 且存在低公共 flank 或等位特异性边界、又无 compound instability 的位点，才使用 catalog 的测量结果与 flanks。两条通路输出的 <code>calls.tsv</code> / <code>flanks.tsv</code> 列结构完全一致。</p>
+    </div>
+  </div>
+</div>
+
+<h3 id="s3-cc">3.3 回退路线 <code>cluster_consensus</code>：为什么按“长度簇”而不是直接按序列</h3>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>在没有可信 catalog 坐标，或位点不满足门控条件时，仍要稳定地找到 SSR 区域、确定其两侧 flank，并测量每条 read 的区域长度。这里不能假设每个 read 的完整序列都相同（否则根本不需要分型），也不能直接把不同长度的 read 序列按坐标硬比。</p>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>PCR 产物的<strong>长度</strong>主要由等位基因 SSR 长度决定。因此先按精确长度把 reads 聚类，在每簇内投票出 consensus 降低测序错误影响；选一个参考簇作为坐标基准，把其他簇的 SSR 坐标通过序列比对映射到参考坐标系，合并成跨等位基因一致的 locus。最后用 flank 锚点在原始 reads 上重新测量长度，并进行保守的重复边界细化与 stage-2 归一化。</p>
+    </div>
+  </div>
+  <div class="row how">
+    <div class="label">具体做法</div>
+    <div>
+      <ol>
+        <li><strong>长度簇：</strong><code>cluster_reads_exact()</code>（<span class="src">src/flank.rs:546</span>）取众数长度及其 <code>[0.5×, 1.5×]</code> 带内 reads，把出现 ≥ 3 次的每个长度作为一个候选簇（最多 12 个），同长度 reads 逐列多数投票生成 consensus；</li>
+        <li><strong>参考簇：</strong><code>choose_ref_cluster()</code>（<span class="src">src/flank.rs:652</span>）先用频次 ≥ <code>max(5, 0.15 × max_count)</code> 的最长序列确定参考长度，优先选该长度的簇；若它与众数长度相差 &lt; 7 bp 则以众数簇为坐标参考；</li>
+        <li><strong>SSR 发现与跨簇坐标映射：</strong>每个簇 consensus 用 <code>find_ssr_hits_v09</code>（至少 2 个重复）发现 SSR，非参考簇坐标经与参考簇的全局 CIGAR 映射到参考坐标系；</li>
+        <li><strong>实例合并：</strong>参考簇实例始终可靠，其他簇要求 reads ≥ 5 且占全部 reads ≥ 2%；按参考簇优先、可靠簇优先等顺序，把坐标间隔 ≤ 12 bp 的实例合并成 locus；</li>
+        <li><strong>代表与 flank：</strong>有参考簇实例时取 span 最大、起点最小者（<code>flank_source=ref</code>），否则取高支持可靠实例（<code>allele</code> / <code>allele_weak</code>）；在 SSR 两侧各取最多 25 bp 作为 flank，要求 ≥ 8 bp；</li>
+        <li><strong>读段校验：</strong>用 flank 末端/开头的 12 bp 作为左右校验锚点，在全部 reads 上统计同时命中左右锚点的 reads 数 <code>n_sup</code>，并对锚点间序列做串联重复纯度检查（≥ 0.75）。有参考簇时要求 <code>n_sup</code> 和比例达到低阈值（如 ≥5%）；无参考簇时用更严的 <code>ceil(0.01×n)</code> 规则（低深度时放宽）。不通过说明这不是可靠 SSR，locus 丢弃，避免把随机序列误当位点；</li>
+        <li><strong>默认开启的细化与归一化：</strong>用支持簇的 consensus 观测值做读段反馈边界细化（<code>refine_flanks_from_reads()</code>，<span class="src">src/flank.rs:367</span>），再在 flank 上取 24 bp 锚点（留 6 bp pad）逐 read 用 edlib 定位、计算间距，并调用 <code>normalize_read_len()</code> 做 stage-2 归一化。归一化只对单 motif 类、模板高纯度、变化量为完整 motif 单位且不超过 30 bp 的区域生效，避免把真实复合重复结构改掉；无锚点或失败时回退原始锚定长度。</li>
+      </ol>
+    </div>
+  </div>
+  <div class="row limit">
+    <div class="label">与 catalog 路线的差别</div>
+    <div>
+      <p>回退路线不依赖等位基因目录，也不自动去引物；它直接对 reads 长度聚类，并在最终测量时以 flank 锚点定位。因此 <code>template_len</code> 在回退路径是原始 reads 长度中位数，而在 catalog 路径是去引物后 insert 长度中位数。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s4"><span class="num">4</span>从长度分布判断基因型：为什么不能只看最高峰</h2>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>测量阶段给每个 SSR 区域留下了一个长度计数直方图。要把它变成 <code>hom</code> / <code>het</code> / <code>no_call</code>，实际障碍是：</p>
+      <ul>
+        <li><strong>PCR stutter / 测序 indel：</strong>主等位基因旁边常有一个小峰，长度差 1 个重复单元；简单取最高两个峰会把 stutter 当作真实第二等位基因；</li>
+        <li><strong>观测误差不是对称均匀的：</strong>不同 repeat unit、不同拷贝数下的长度误差分布不同；面板覆盖不到的等位不能直接给零概率；</li>
+        <li><strong>低深度与边缘情况：</strong>reads 很少时偶然多一个长度算不算等位？最大似然等位落在面板边界外时怎么处理？</li>
+      </ul>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>不采用启发式“最高峰规则”，而是用<strong>经验误差核 + 似然模型</strong>：参考面板给出“真实等位长度为 A 时，观测到长度 L 的概率”；分别计算纯合模型和杂合混合模型的似然，再用 EM 估计杂合比例，并用一组明确阈值控制纯合/杂合判定。同时加入两个稳健性校正：纯合众数守卫与杂合 modal 精修。</p>
+    </div>
+  </div>
+</div>
+
+<h3 id="s4-region">4.1 单区域：<code>call_region()</code> 的决策链</h3>
+
+<h4>(1) 先清理明显不合理的观测</h4>
+<p><code>trim_outliers()</code> 保留与中位数差 ≤ 120 bp 的长度。目的是先去掉明显的嵌合 / 重排极端值，避免它们破坏后续候选与似然。</p>
+
+<h4>(2) 只在合理候选里搜索</h4>
+<ul>
+  <li><strong>网格检测：</strong>如果区域有 unit，且 ≥ 75% 的 reads 长度落在 <code>span % unit</code> 的相位网格上，就只在网格点上生成候选，并把 reads 归并到最近网格点。理由：SSR 长度按重复单元变化，网格外的长度更可能是测序误差或异常；</li>
+  <li>否则若长度范围 ≤ 100 bp 用连续整数候选，否则只用观测到的长度；</li>
+  <li>过滤掉支持数 &lt; <code>max(2, 0.05×n)</code> 的候选（全部不达标时保留）。这一步先压掉极低频噪声候选。</li>
+</ul>
+
+<h4>(3) 用参考面板误差核打分</h4>
+<ul>
+  <li>面板数据在编译期嵌入二进制（<span class="src">src/panel_data.rs</span>，运行时无需外部模型文件）；</li>
+  <li>每个 <code>(unit, copy)</code> 有长度差 delta（−80..80）的经验分布；查询等位基因时 <code>copy = max(round(allele_len/unit), 3)</code>，在相邻 copy 间做高斯平滑（σ=2.5），再做 temper=0.8、floor=1e-4 和归一化后取 log。平滑 + floor 的目的是：即使某个真实等位基因落在面板未观测的 copy，也不会得到绝对零概率；temper 控制分布不要太尖锐；</li>
+  <li>对每个候选等位基因 A，纯合对数似然 = Σ reads数 × logP(delta = obs − A)。</li>
+</ul>
+
+<h4>(4) 纯合判定与 modal fallback 守卫</h4>
+<ul>
+  <li>取最大纯合似然的等位基因为 ML 最优 <code>best_hom</code>；</li>
+  <li>但最大似然在面板边缘可能偏向“面板范围内更极端”或被 clamp 的等位；同时直方图众数 <code>mode_a</code> 是更直接的读数证据。默认开启的 modal guard 在以下任一情况把纯合判给 <code>mode_a</code>：
+    <ul>
+      <li>ML 等位在面板 copy 范围内，而 mode 等位超出面板范围（说明 ML 是被面板边界拉过去的）；</li>
+      <li>二者每 read 平均 LL 差 ≤ 0.05 nats（证据差距太小，宁可跟随直方图众数）。</li>
+    </ul>
+  </li>
+</ul>
+
+<h4>(5) 杂合判定：为什么枚举候选对并跑 EM</h4>
+<p>杂合样本的 reads 来自两个等位基因的混合，但混合比例未知。算法：</p>
+<ol>
+  <li>枚举所有间隔 ≥ 1 的候选对；</li>
+  <li>对每对做最多 25 轮 EM：给定当前权重 w，计算每条 read 来自两个等位的后验责任，更新 w，直到变化 &lt; 1e-5；</li>
+  <li>计算混合模型的 log-likelihood，取最优对；</li>
+  <li>比较最优杂合与最优纯合的似然差 <code>LR = 2 × (het_ll − hom_ll)</code>。</li>
+</ol>
+<p>但“似然更高”还不够，必须同时满足以下门槛，因为 stutter 和噪声也能制造小峰：</p>
+<table>
+  <thead><tr><th>门槛</th><th>默认值</th><th>防的是什么</th></tr></thead>
+  <tbody>
+    <tr><td><code>LR</code></td><td>≥ 30</td><td>杂合模型没有显著优于纯合模型时不硬判 het</td></tr>
+    <tr><td><code>minor_frac</code></td><td>基础 ≥ 0.15；相邻等位 ≥ 0.40；恰差 1 个 unit 且 major 权重 &gt;0.5 时 ≥ 0.25</td><td>stutter 通常是主峰旁约 1 个 unit 的小比例峰；若 minor 等位更长（不能是主等位的 PCR 缺失 stutter），可适度放宽到 0.25</td></tr>
+    <tr><td><code>minor_reads</code></td><td>≥ 10</td><td>低深度下靠少数 reads 不足以支撑第二等位</td></tr>
+    <tr><td><code>LR / (2n)</code></td><td>非相邻 ≥ 0.5；相邻 ≥ 0.39</td><td>要求每 read 的平均似然优势也足够，防止总 reads 多但差异弥散</td></tr>
+    <tr><td>两个等位不同</td><td><code>a_val ≠ b_val</code></td><td>避免退化成纯合</td></tr>
+  </tbody>
+</table>
+
+<h4>(6) 可选但默认开启的 het modal refinement</h4>
+<p>即使似然上选了某对杂合等位，其中某个等位可能在“一个重复单元内、支持数更高”的位置有相邻峰。默认 <code>--het-refine true</code> 会尝试把该等位向上吸附到更高支持的等位（不能等于另一成员、最多迭代 3 轮）；吸附后重新 EM，若每 read 平均 LL 损失 ≤ 0.10 nats，则接受。设计意图是纠正面板核平滑或测序噪声造成的相邻选择偏移，同时保证不会为了一点点支持数牺牲太多似然。</p>
+
+<h4>(7) 记录读段责任</h4>
+<p>最终判 het 后，对每个观测长度计算它在两等位下的后验权重差；<code>|log ratio| ≥ ln(5)</code> 时记录该长度倾向哪个等位。这不是给当前单区域用，而是为下一节的多区域定相提供每条 read 的身份线索。</p>
+
+<h3 id="s4-phase">4.2 多区域：为什么必须读段级定相</h3>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>一个扩增子内可能包含两个或多个 SSR 区域。假设区域 0 是 12/16、区域 1 是 20/22，那么两条单倍型可能是（12,20）与（16,22），也可能是（12,22）与（16,20）。独立判出各区域基因型后直接相加会得到相同的总和范围，但实际的单倍型长度组合依赖于<strong>同一条 read 上两个区域如何连锁</strong>。不利用读段关联就无法正确给出合并基因型。</p>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>测量阶段已经为每条同时测到所有区域的 read 记录了长度向量 <code>vec_counts</code>；分型阶段又为每个杂合区域的每个长度记录了读段倾向。把这两者结合，枚举可能的相位分配，选出支持 reads 最多的组合，再按单倍型求和。</p>
+    </div>
+  </div>
+  <div class="row how">
+    <div class="label">具体做法</div>
+    <div>
+      <p><code>merge_regions()</code>（<span class="src">src/genotype.rs:544</span>）：</p>
+      <ol>
+        <li>所有区域摘要写成 <code>R&lt;idx&gt;:&lt;alleles&gt;:&lt;zygosity&gt;:unit=&lt;motif&gt;</code>，多区域用 <code>;</code> 连接；</li>
+        <li>若没有杂合区域：各区域纯合长度直接相加作为 genotype，<code>zygosity=hom</code>，<code>phase_support=0</code>；</li>
+        <li>存在杂合区域（k 个）时：
+          <ul>
+            <li>对 <code>vec_counts</code> 中每条 read 的长度向量，用各杂合区域的 <code>resp</code> 判断它在每个区域属于哪条单倍型角色；</li>
+            <li>固定第一个杂合区域为角色 0，对其余 k−1 个区域枚举 <code>2^(k−1)</code> 种相位分配；每种分配对应两条互补的单倍型角色向量；</li>
+            <li>取两条单倍型向量联合支持 reads 数最高的分配；</li>
+            <li>单倍型长度 = 所有纯合区域长度之和 + 各杂合区域在该相位下选择的等位基因长度；</li>
+            <li>两个单倍型长度升序写成 <code>a/b</code>；若相等退化为单值；<code>phase_support</code> 即最佳分配的联合支持 reads 数。</li>
+          </ul>
+        </li>
+      </ol>
+    </div>
+  </div>
+  <div class="row limit">
+    <div class="label">为什么这样能解决</div>
+    <div>
+      <p>它把“单条 read 同时携带多个区域长度”这一事实显式用作连锁证据：只有当某条 read 的形状支持某种相位时，该组合才计入支持数。若 reads 恰好没有覆盖多个区域，或者两条单倍型长度碰巧相等，算法有明确的退化路径，不会强行编造相位。</p>
+    </div>
+  </div>
+</div>
+
+<h3 id="s4-nossr">4.3 没有发现 SSR 时怎么办：<code>NO_SSR(whole)</code> 回退</h3>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>有时扩增子内没有达到 SSR 发现标准的重复区域。直接判 <code>no_call</code> 会丢掉仍然存在的等位基因长度信息（例如两侧 flank 的 indel 导致整条产物长度变化）。但此时没有“SSR 区域”可以定界，整条 read 长度还包含引物与外侧序列，误差模型也不同。</p>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认做法</div>
+    <div>
+      <p>退回对<strong>整条 read 长度直方图</strong>使用同一套 <code>call_region()</code>：以 <code>unit=3</code>、<code>span=中位 read 长度</code> 运行，并在 <code>region_summary</code> 中明确标注这是 <code>NO_SSR(whole)</code> 路径，提醒下游这不是 SSR 区域长度而是整条 read 长度。</p>
+    </div>
+  </div>
+  <div class="row limit">
+    <div class="label">输出约定</div>
+    <div>
+      <ul>
+        <li>能判读：<code>genotype</code> 为整条 read 长度，例如 <code>NO_SSR(whole):397:hom</code>、<code>NO_SSR(whole):180/186:het</code>；</li>
+        <li>无 reads 或无法判读：<code>genotype=.</code>、<code>zygosity=no_call</code>、<code>region_summary=NO_SSR(whole):.</code>；</li>
+        <li>有 SSR 区域但所有区域都 <code>no_call</code>：同样 <code>genotype=.</code>，但 <code>region_summary</code> 为空。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s5"><span class="num">5</span>结果如何被使用、验证与排查</h2>
+
+<div class="block">
+  <div class="row problem">
+    <div class="label">要解决的问题</div>
+    <div>
+      <p>生物信息分析结果不仅要给出一个基因型数字，还要能回答：为什么这个位点判成纯合/杂合？某条通路是否被门控改写？过滤掉了多少 reads？出现了异常时，能不能回到中间产物定位是拆分、过滤、测量还是分型出了问题？</p>
+    </div>
+  </div>
+  <div class="row idea">
+    <div class="label">默认思路</div>
+    <div>
+      <p>把“主结果表”和“排查证据”同时保留：主输出固定列结构与确定性排序，中间阶段保留 FASTQ 分流、统计报告、簇表、consensus、诊断计数。</p>
+    </div>
+  </div>
+  <div class="row how">
+    <div class="label">输出布局与读法</div>
+    <div>
+<pre><code>&lt;out_dir&gt;/
+├── calls.tsv                        # 主结果：每 sample × primer 一行，固定 10 列
+├── flanks.tsv                       # SSR 两侧 flank，固定 37 列
+├── amplicut/
+│   ├── &lt;barcode&gt;__&lt;primer&gt;.fastq
+│   └── amplicut_*.tsv / .txt / .json   # 拆分质量、未匹配原因等
+├── primer_cluster/                  # 默认开启
+│   ├── primer_clusters.tsv          # 每簇判定、identity、跨样本比例、reason
+│   ├── primer_consensus.fasta
+│   ├── primer_cluster_qc.json       # 汇总与受影响 locus 明细
+│   ├── filtered/                    # 进入测量的 reads
+│   ├── offtarget/                   # 旁系同源 / off-target
+│   └── review/                      # 待人工复核
+└──（可选）--diagnostics 和 --catalog-diagnostics 指定的 JSONL</code></pre>
+      <ul>
+        <li><code>calls.tsv</code>：<code>genotype</code> 是长度（bp）不是拷贝数；<code>n_reads</code> 默认是 <code>primer_cluster/filtered/</code> 进入测量的 reads 数；<code>n_regions</code> 为测量区域数；<code>phase_support</code> 为多区域最佳相位联合支持数；<code>region_summary</code> 给出每个区域或 <code>NO_SSR(whole)</code> 的判定细节；</li>
+        <li><code>flanks.tsv</code>：<code>flank_source</code> 明确标注实际采用的来源（catalog 路线为 <code>catalog_ref</code>/<code>catalog_allele</code>；回退路线为 <code>ref</code>/<code>allele</code>/<code>allele_weak</code>）；</li>
+        <li><code>--diagnostics</code>（可选）：逐 locus 写出 <code>raw_len_counts</code>、各区域 <code>counts_raw/counts_ext/counts_adj/counts</code> 与 <code>vec_counts</code>，可直接对照分型使用的直方图；</li>
+        <li><code>--catalog-diagnostics</code>（可选，仅 <code>prod_catalog_v1</code>）：逐 locus 记录 <code>gate/chosen/gate_reason</code>、catalog 成员、locus 特征与 k-mer 统计，用来解释 hybrid 门控与 catalog 选择。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="row limit">
+    <div class="label">排查建议</div>
+    <div>
+      <ul>
+        <li><code>n_reads=0</code> 或很少 → 先用 <code>amplicut/</code> 报告和 <code>primer_cluster/</code> 的 <code>affected_loci</code> 查是未匹配还是被分流；</li>
+        <li>怀疑真实等位基因被过滤 → 看 <code>primer_clusters.tsv</code> 的 <code>classification</code> 与 <code>reason</code>，必要时 <code>--primer-cluster-review-in-genotyping true</code> 或检查 <code>review/</code>；</li>
+        <li>怀疑测量/门控选错 → 开 <code>--diagnostics</code> 与 <code>--catalog-diagnostics</code>，对照 <code>counts_adj</code> 与 <code>chosen/gate_reason</code>；</li>
+        <li>低深度或边界判定敏感 → 关注 <code>minor_reads</code>、<code>n_reads</code>、<code>region_summary</code> 中是否出现 <code>NO_SSR(whole)</code> 或无区域。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="design"><span class="num">★</span>设计主线回顾</h2>
+
+<table>
+  <thead>
+    <tr><th>面对的问题</th><th>默认做法</th><th>关键设计理由</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>一个 barcode 里混有多个位点、反向 reads、多扩增子</td>
+      <td><code>amplicut</code> 按引物对拆分、定向、切分、质控</td>
+      <td>先保证每条后续 read 属于唯一目标位点，且保留引物供再检查</td>
+    </tr>
+    <tr>
+      <td>引物端错配的旁系同源 / off-target / 噪声污染长度分布</td>
+      <td><code>primer-cluster</code> 按引物端签名聚类 + consensus + 跨样本 ratio 分布分类</td>
+      <td>真实来源共享稳定错配签名；旁系同源跨样本连续漂移；默认只保留 <code>MAIN</code>/<code>CANDIDATE_ALLELE</code></td>
+    </tr>
+    <tr>
+      <td>不知道拿哪个序列做模板；SSR 比对边界不稳；等位间 flank 不一致</td>
+      <td><code>prod_catalog_v1</code> 构建本扩增子等位目录，backbone 映射，tract 测长；结构复杂时才启用</td>
+      <td>让坐标体系来自数据本身；tract 取真实重复跨度；hybrid 门控避免在普通位点过度使用复杂通路</td>
+    </tr>
+    <tr>
+      <td>catalog 不适用时的可靠测量</td>
+      <td><code>cluster_consensus</code> 长度簇共识 → 跨簇映射 → flank 校验 → 读段细化 + stage-2 归一化</td>
+      <td>PCR 产物长度先反映等位差异；多 read 锚点与重复纯度过滤随机序列；归一化受纯度与单位约束</td>
+    </tr>
+    <tr>
+      <td>stutter、测序误差、低深度使“最高峰”不等于基因型</td>
+      <td>面板误差核 + 纯合似然 + modal guard；杂合 EM + 阈值 + het refine</td>
+      <td>用经验误差分布区分真实等位与误差；阈值分别防 stutter、低深度和似然不足；守卫与精修纠正边界/局部偏差</td>
+    </tr>
+    <tr>
+      <td>多区域位点需要知道等位如何连锁</td>
+      <td>利用每条 read 的跨区域长度向量 <code>vec_counts</code> 枚举相位</td>
+      <td>单倍型组合必须由同一条 read 支持的相位决定，不能独立相加</td>
+    </tr>
+    <tr>
+      <td>没有 SSR 但不能浪费扩增子长度信息</td>
+      <td>回退整条 read 长度 <code>NO_SSR(whole)</code>，显式标注</td>
+      <td>保留可用信号，同时让下游知道这不是 SSR 区域长度</td>
+    </tr>
+    <tr>
+      <td>结果需要可解释、可排查、可复现</td>
+      <td>确定性排序 + 固定 TSV 列 + 分流 FASTQ + 可选 JSONL 诊断</td>
+      <td>每一层决策都有中间证据可回溯</td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="footnote">
+  源码依据：
+  <span class="src">src/pipeline.rs</span>（编排与 hybrid 门控）、
+  <span class="src">src/amplicut_stage.rs</span>（拆库）、
+  <span class="src">src/primer_cluster.rs</span>（引物错配簇过滤）、
+  <span class="src">src/allele_catalog.rs</span>（prod_catalog_v1）、
+  <span class="src">src/flank.rs</span>（cluster_consensus）、
+  <span class="src">src/measure.rs</span>（template 测量）、
+  <span class="src">src/normalize.rs</span>（stage-2 重复归一化）、
+  <span class="src">src/kernel.rs</span>（面板误差核）、
+  <span class="src">src/genotype.rs</span>（分型与多区域定相）。
+</p>
+
+</main>
+</div>
+</body>
+</html>
