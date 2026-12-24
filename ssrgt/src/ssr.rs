@@ -297,10 +297,7 @@ fn dedup_nested_v09(hits: Vec<V09Hit>) -> Vec<V09Hit> {
 /// Raw v09-equivalent hits with min repeat copies, **before** rotation or
 /// nested deduplication. Used by the reference-anchored region resolver,
 /// which performs overlap/non-overlapping tiling before region construction.
-pub fn find_ssr_hits_raw_v09_min_copies(
-    template: &str,
-    min_copies: u8,
-) -> Result<Vec<SsrHit>> {
+pub fn find_ssr_hits_raw_v09_min_copies(template: &str, min_copies: u8) -> Result<Vec<SsrHit>> {
     let units: [(u8, u8); 5] = [
         (2, min_copies),
         (3, min_copies),
@@ -330,9 +327,7 @@ pub fn find_ssr_hits_raw_v09_min_copies(
     hits.sort_by(|a, b| {
         (a.start, a.end, a.unit, &a.motif).cmp(&(b.start, b.end, b.unit, &b.motif))
     });
-    hits.dedup_by(|a, b| {
-        a.start == b.start && a.end == b.end && a.motif == b.motif
-    });
+    hits.dedup_by(|a, b| a.start == b.start && a.end == b.end && a.motif == b.motif);
     Ok(hits)
 }
 

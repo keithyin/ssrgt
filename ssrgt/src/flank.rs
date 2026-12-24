@@ -1391,7 +1391,11 @@ pub fn discover_cluster_consensus(
     for c in &clusters {
         let hits = ssr::find_ssr_hits_v09(&c.consensus)
             .with_context(|| format!("hp_tr_finder(v09) failed for {barcode}/{primer} cluster"))?;
-        regs_by_cidx.push(parse_regions_from_hits(&hits, MIN_SSR_LEN, params.merge_gap));
+        regs_by_cidx.push(parse_regions_from_hits(
+            &hits,
+            MIN_SSR_LEN,
+            params.merge_gap,
+        ));
     }
 
     let mut instances: Vec<Instance> = Vec::new();

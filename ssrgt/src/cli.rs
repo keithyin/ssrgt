@@ -247,10 +247,14 @@ impl Cli {
         if self.primer_cluster_min_reads == 0 {
             bail!("invalid --primer-cluster-min-reads: 0 (must be >= 1)");
         }
-        if self.flank_discovery == FlankDiscovery::ReferenceAnchored && self.reference_fasta.is_none() {
+        if self.flank_discovery == FlankDiscovery::ReferenceAnchored
+            && self.reference_fasta.is_none()
+        {
             bail!("reference_anchored requires --reference-fasta");
         }
-        if self.reference_fasta.is_some() && self.flank_discovery != FlankDiscovery::ReferenceAnchored {
+        if self.reference_fasta.is_some()
+            && self.flank_discovery != FlankDiscovery::ReferenceAnchored
+        {
             bail!("--reference-fasta is only valid with --flank-discovery reference_anchored");
         }
         for (name, value) in [
@@ -567,7 +571,10 @@ mod tests {
             ])
             .unwrap();
             assert!(bad.reference_fasta.is_some());
-            assert!(bad.validate().is_err(), "--reference-fasta with {strategy} should fail");
+            assert!(
+                bad.validate().is_err(),
+                "--reference-fasta with {strategy} should fail"
+            );
         }
     }
 

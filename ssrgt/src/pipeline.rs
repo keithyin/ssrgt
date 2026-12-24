@@ -155,12 +155,10 @@ pub fn run(cli: &Cli) -> Result<()> {
                 cli.catalog_gate,
                 cli.catalog_branch_flanks,
             ),
-            FlankDiscovery::ReferenceAnchored => measure_task_reference_anchored(
-                task,
-                &measure_params,
-                reference_map.as_ref(),
-            )
-            .map(|(m, f)| (m, f, None)),
+            FlankDiscovery::ReferenceAnchored => {
+                measure_task_reference_anchored(task, &measure_params, reference_map.as_ref())
+                    .map(|(m, f)| (m, f, None))
+            }
         })
         .collect::<Result<Vec<_>>>()?;
     let mut flanks: Vec<flank::FlankRow> = Vec::new();
@@ -413,8 +411,7 @@ fn measure_task_reference_anchored(
     let hits = measure::resolve_nonoverlapping_hits(&raw_hits);
 
     // Perform anchored measurement using the reference as template.
-    let mut rec =
-        measure::measure_locus_resolved(&seqs, Some(ref_seq), &hits, measure_params);
+    let mut rec = measure::measure_locus_resolved(&seqs, Some(ref_seq), &hits, measure_params);
     rec.barcode = task.barcode.clone();
     rec.primer = task.primer.clone();
 

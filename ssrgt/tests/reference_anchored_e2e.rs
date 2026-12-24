@@ -76,11 +76,7 @@ fn write_reads(
 /// `(primers_csv, reference_fasta, input_dir)`.
 fn build_fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
     let primers = root.join("primers.csv");
-    fs::write(
-        &primers,
-        format!("PM01,{F1},{R1}\nPM02,{F2},{R2}\n"),
-    )
-    .unwrap();
+    fs::write(&primers, format!("PM01,{F1},{R1}\nPM02,{F2},{R2}\n")).unwrap();
 
     let reference = root.join("reference.fasta");
     fs::write(
@@ -192,7 +188,12 @@ fn reference_anchored_end_to_end() {
         .collect();
     assert_eq!(
         keys,
-        vec![("bc1", "PM01"), ("bc1", "PM02"), ("bc2", "PM01"), ("bc2", "PM02")]
+        vec![
+            ("bc1", "PM01"),
+            ("bc1", "PM02"),
+            ("bc2", "PM01"),
+            ("bc2", "PM02")
+        ]
     );
 
     // bc1 x PM01: real reference-anchored SSR measurement.

@@ -86,11 +86,7 @@ mod tests {
     fn load_reference_fasta_from_file() {
         let tmp = TempDir::new().unwrap();
         let path = tmp.path().join("ref.fasta");
-        fs::write(
-            &path,
-            ">PM01 desc\nAAAACCCCGGGG\nTTTT\n>PM02\nGG\n",
-        )
-        .unwrap();
+        fs::write(&path, ">PM01 desc\nAAAACCCCGGGG\nTTTT\n>PM02\nGG\n").unwrap();
         let map = load_reference_fasta(&path).unwrap();
         assert_eq!(map.len(), 2);
         assert_eq!(map["PM01"], "AAAACCCCGGGGTTTT");

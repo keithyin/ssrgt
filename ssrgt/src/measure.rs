@@ -141,9 +141,7 @@ pub fn resolve_nonoverlapping_hits(hits: &[SsrHit]) -> Vec<SsrHit> {
         .filter(|h| h.unit > 0 && h.end > h.start)
         .cloned()
         .collect();
-    raw.sort_by(|a, b| {
-        (a.unit, a.start, a.end, &a.motif).cmp(&(b.unit, b.start, b.end, &b.motif))
-    });
+    raw.sort_by(|a, b| (a.unit, a.start, a.end, &a.motif).cmp(&(b.unit, b.start, b.end, &b.motif)));
     raw.dedup_by(|a, b| a.start == b.start && a.end == b.end && a.motif == b.motif);
 
     // Per-period connected tracts, each with maximal-length phase candidates.
@@ -173,9 +171,7 @@ pub fn resolve_nonoverlapping_hits(hits: &[SsrHit]) -> Vec<SsrHit> {
                 .filter(|h| h.end.saturating_sub(h.start) == max_len)
                 .cloned()
                 .collect();
-            candidates.sort_by(|a, b| {
-                (a.start, a.end, &a.motif).cmp(&(b.start, b.end, &b.motif))
-            });
+            candidates.sort_by(|a, b| (a.start, a.end, &a.motif).cmp(&(b.start, b.end, &b.motif)));
             if !candidates.is_empty() {
                 tracts.push(Tract { unit, candidates });
             }
@@ -251,7 +247,6 @@ fn group_hits<'a>(hits: &'a [SsrHit], merge_gap: usize) -> Vec<Vec<&'a SsrHit>> 
     }
     groups
 }
-
 
 fn group_to_core(g: &[&SsrHit]) -> RegionCore {
     let s = g.iter().map(|r| r.start).min().unwrap_or(0);
@@ -1054,14 +1049,40 @@ mod tests {
     #[test]
     fn resolved_tiling_selects_ag_plus_tag_not_overlapping_agt() {
         let hits = vec![
-            SsrHit { start: 148, end: 152, motif: "AG".into(), unit: 2, reps: 2 },
-            SsrHit { start: 150, end: 156, motif: "AGT".into(), unit: 3, reps: 2 },
-            SsrHit { start: 151, end: 157, motif: "GTA".into(), unit: 3, reps: 2 },
-            SsrHit { start: 152, end: 158, motif: "TAG".into(), unit: 3, reps: 2 },
+            SsrHit {
+                start: 148,
+                end: 152,
+                motif: "AG".into(),
+                unit: 2,
+                reps: 2,
+            },
+            SsrHit {
+                start: 150,
+                end: 156,
+                motif: "AGT".into(),
+                unit: 3,
+                reps: 2,
+            },
+            SsrHit {
+                start: 151,
+                end: 157,
+                motif: "GTA".into(),
+                unit: 3,
+                reps: 2,
+            },
+            SsrHit {
+                start: 152,
+                end: 158,
+                motif: "TAG".into(),
+                unit: 3,
+                reps: 2,
+            },
         ];
         let sel = resolve_nonoverlapping_hits(&hits);
-        let toks: Vec<(usize, usize, &str)> =
-            sel.iter().map(|h| (h.start, h.end, h.motif.as_str())).collect();
+        let toks: Vec<(usize, usize, &str)> = sel
+            .iter()
+            .map(|h| (h.start, h.end, h.motif.as_str()))
+            .collect();
         assert_eq!(toks, vec![(148, 152, "AG"), (152, 158, "TAG")]);
     }
 
@@ -1072,10 +1093,34 @@ mod tests {
         let template = format!("{left}AGAGTAGTAG{right}");
         let off = left.len();
         let hits = vec![
-            SsrHit { start: off, end: off + 4, motif: "AG".into(), unit: 2, reps: 2 },
-            SsrHit { start: off + 2, end: off + 8, motif: "AGT".into(), unit: 3, reps: 2 },
-            SsrHit { start: off + 3, end: off + 9, motif: "GTA".into(), unit: 3, reps: 2 },
-            SsrHit { start: off + 4, end: off + 10, motif: "TAG".into(), unit: 3, reps: 2 },
+            SsrHit {
+                start: off,
+                end: off + 4,
+                motif: "AG".into(),
+                unit: 2,
+                reps: 2,
+            },
+            SsrHit {
+                start: off + 2,
+                end: off + 8,
+                motif: "AGT".into(),
+                unit: 3,
+                reps: 2,
+            },
+            SsrHit {
+                start: off + 3,
+                end: off + 9,
+                motif: "GTA".into(),
+                unit: 3,
+                reps: 2,
+            },
+            SsrHit {
+                start: off + 4,
+                end: off + 10,
+                motif: "TAG".into(),
+                unit: 3,
+                reps: 2,
+            },
         ];
         let params = MeasureParams::default();
         let specs = build_region_specs_resolved(&template, &hits, &params);
