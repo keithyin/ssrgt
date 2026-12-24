@@ -25,7 +25,7 @@ impl Default for MeasureParams {
             merge_gap: 12,
             anchor_len: 24,
             min_anchor: 8,
-            min_ssr_len: 4,
+            min_ssr_len: 6,
             pad: 6,
             repeat_normalize: true,
             normalize_cfg: NormalizeConfig::default(),
@@ -123,6 +123,206 @@ pub fn build_region_specs(
     .0
 }
 
+/// Resolve raw v09 hits into canonical repeat tracts.
+///
+/// Raw hits of the same repeat period that overlap (including rotation
+/// shifts) are collapsed into one periodic tract, retaining the maximal-length
+/// phase candidates. Different-period tracts are then processed left to right:
+/// each tract picks the earliest phase that does not overlap already selected
+/// tracts if such a phase exists (e.g. `AGx2` at 148..152 followed by
+/// `TAGx2` at 152..158 instead of overlapping `AGTAGT` at 150..156);
+/// otherwise the earliest maximal phase is kept and overlapping tracts become
+/// a compound region later. This preserves full tract coverage while removing
+/// redundant rotations and avoiding spurious right-extension from shifted
+/// rotation phases.
+pub fn resolve_nonoverlapping_hits(hits: &[SsrHit]) -> Vec<SsrHit> {
+    let mut raw: Vec<SsrHit> = hits
+        .iter()
+        .filter(|h| h.unit > 0 && h.end > h.start)
+        .cloned()
+        .collect();
+    raw.sort_by(|a, b| {
+        (a.unit, a.start, a.end, &a.motif).cmp(&(b.unit, b.start, b.end, &b.motif))
+    });
+    raw.dedup_by(|a, b| a.start == b.start && a.end == b.end && a.motif == b.motif);
+
+    // Per-period connected tracts, each with maximal-length phase candidates.
+    struct Tract {
+        unit: usize,
+        candidates: Vec<SsrHit>,
+    }
+    let mut by_unit: BTreeMap<usize, Vec<SsrHit>> = BTreeMap::new();
+    for h in raw {
+        by_unit.entry(h.unit).or_default().push(h);
+    }
+    let mut tracts: Vec<Tract> = Vec::new();
+    for (unit, hs) in by_unit {
+        let mut group: Vec<SsrHit> = Vec::new();
+        let mut cur_e = 0usize;
+        let flush = |group: &mut Vec<SsrHit>, tracts: &mut Vec<Tract>| {
+            if group.is_empty() {
+                return;
+            }
+            let max_len = group
+                .iter()
+                .map(|h| h.end.saturating_sub(h.start))
+                .max()
+                .unwrap_or(0);
+            let mut candidates: Vec<SsrHit> = group
+                .iter()
+                .filter(|h| h.end.saturating_sub(h.start) == max_len)
+                .cloned()
+                .collect();
+            candidates.sort_by(|a, b| {
+                (a.start, a.end, &a.motif).cmp(&(b.start, b.end, &b.motif))
+            });
+            if !candidates.is_empty() {
+                tracts.push(Tract { unit, candidates });
+            }
+            group.clear();
+        };
+        for h in hs {
+            if group.is_empty() || h.start <= cur_e {
+                cur_e = if group.is_empty() {
+                    h.end
+                } else {
+                    cur_e.max(h.end)
+                };
+                group.push(h);
+            } else {
+                flush(&mut group, &mut tracts);
+                group.push(h.clone());
+                cur_e = h.end;
+            }
+        }
+        flush(&mut group, &mut tracts);
+    }
+    tracts.sort_by(|a, b| {
+        let sa = a.candidates.iter().map(|h| h.start).min().unwrap_or(0);
+        let sb = b.candidates.iter().map(|h| h.start).min().unwrap_or(0);
+        (sa, a.unit).cmp(&(sb, b.unit))
+    });
+
+    let mut selected: Vec<SsrHit> = Vec::new();
+    let mut max_selected_end = 0usize;
+    for t in tracts {
+        // Skip a tract whose chosen phase would be fully inside an already
+        // selected interval.
+        let pick = t
+            .candidates
+            .iter()
+            .find(|h| h.start >= max_selected_end)
+            .or_else(|| t.candidates.first())
+            .cloned();
+        let Some(h) = pick else { continue };
+        let contained = selected
+            .iter()
+            .any(|s| s.start <= h.start && h.end <= s.end);
+        if contained {
+            continue;
+        }
+        max_selected_end = max_selected_end.max(h.end);
+        selected.push(h);
+    }
+    selected.sort_by(|a, b| {
+        (a.start, a.end, a.unit, &a.motif).cmp(&(b.start, b.end, b.unit, &b.motif))
+    });
+    selected
+}
+
+fn group_hits<'a>(hits: &'a [SsrHit], merge_gap: usize) -> Vec<Vec<&'a SsrHit>> {
+    let mut hs: Vec<&SsrHit> = hits.iter().collect();
+    hs.sort_by(|a, b| {
+        a.start
+            .cmp(&b.start)
+            .then_with(|| b.end.cmp(&a.end))
+            .then_with(|| a.unit.cmp(&b.unit))
+    });
+    let mut groups: Vec<Vec<&SsrHit>> = Vec::new();
+    for r in hs {
+        if let Some(g) = groups.last_mut() {
+            let cur_e = g.iter().map(|h| h.end).max().unwrap_or(0);
+            if r.start <= cur_e.saturating_add(merge_gap) {
+                g.push(r);
+                continue;
+            }
+        }
+        groups.push(vec![r]);
+    }
+    groups
+}
+
+
+fn group_to_core(g: &[&SsrHit]) -> RegionCore {
+    let s = g.iter().map(|r| r.start).min().unwrap_or(0);
+    let e = g.iter().map(|r| r.end).max().unwrap_or(0);
+    let unit = g.iter().map(|r| r.unit).min().unwrap_or(0);
+    let mut sorted: Vec<&SsrHit> = g.to_vec();
+    sorted.sort_by(|a, b| {
+        a.start
+            .cmp(&b.start)
+            .then_with(|| a.unit.cmp(&b.unit))
+            .then_with(|| b.reps.cmp(&a.reps))
+    });
+    let mut seen = HashSet::new();
+    let mut motifs: Vec<String> = Vec::new();
+    for r in sorted {
+        let tok = format!("{}x{}", r.motif, r.reps);
+        if seen.insert(tok.clone()) {
+            motifs.push(tok);
+        }
+    }
+    RegionCore {
+        start: s,
+        end: e,
+        motifs: motifs.join(";"),
+        unit,
+    }
+}
+
+/// Reference-anchored region builder using a resolved non-overlapping tiling.
+///
+/// Unlike [`build_region_specs`], `min_ssr_len` is applied to the final
+/// compound region span *after* adjacent/overlapping hits are grouped, so a
+/// short primitive repeat (e.g. unit-2 `AGx2`, 4bp) can survive when it is
+/// part of a longer compound tract (`AGx2;TAGx2`, 10bp). Regions separated
+/// by less than `min_anchor` bases are merged so anchor construction does not
+/// silently drop either neighbour.
+pub fn build_region_specs_resolved(
+    template: &str,
+    hits: &[SsrHit],
+    params: &MeasureParams,
+) -> Vec<RegionSpec> {
+    let selected: Vec<SsrHit> = resolve_nonoverlapping_hits(hits);
+    let mut groups = group_hits(&selected, params.merge_gap);
+    // Keep a group when at least one constituent repeat reaches
+    // `min_ssr_len`; this preserves short primitive repeats that are part of
+    // a qualifying compound tract (e.g. AGx2 + TAGx2) while dropping groups
+    // made only of isolated 2-copy 4bp hits.
+    groups.retain(|g| {
+        g.iter()
+            .map(|h| h.end.saturating_sub(h.start))
+            .max()
+            .unwrap_or(0)
+            >= params.min_ssr_len
+    });
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let regions: Vec<RegionCore> = groups.iter().map(|g| group_to_core(g)).collect();
+    let anchor_floor = params.min_anchor.min(6);
+    finalize_region_specs_with_floor(
+        template,
+        &regions
+            .iter()
+            .map(|rg| (rg.start, rg.end, rg.motifs.clone(), rg.unit, false))
+            .collect::<Vec<_>>(),
+        params,
+        anchor_floor,
+    )
+    .0
+}
+
 /// Build `RegionSpec`s (anchors/pads/modes) from explicit region boundaries.
 /// The boolean per input region records whether it was refined by read-feedback
 /// flank refinement; it is returned aligned with the emitted specs.
@@ -130,6 +330,20 @@ fn finalize_region_specs(
     template: &str,
     regions: &[(usize, usize, String, usize, bool)],
     params: &MeasureParams,
+) -> (Vec<RegionSpec>, Vec<bool>) {
+    finalize_region_specs_with_floor(template, regions, params, params.min_anchor)
+}
+
+/// Like [`finalize_region_specs`], but accept interior anchors at least
+/// `anchor_floor` bases long while keeping pad calculations based on
+/// `params.min_anchor`. Used by the reference-anchored resolved builder to
+/// keep a region when a neighbouring repeat leaves a slightly short (but still
+/// usable) unique interior flank, without changing legacy strategies.
+fn finalize_region_specs_with_floor(
+    template: &str,
+    regions: &[(usize, usize, String, usize, bool)],
+    params: &MeasureParams,
+    anchor_floor: usize,
 ) -> (Vec<RegionSpec>, Vec<bool>) {
     let t_len = template.len();
     let mut specs = Vec::new();
@@ -153,12 +367,12 @@ fn finalize_region_specs(
         let r_end_t = r_start_t.saturating_add(params.anchor_len).min(next_s);
         let la = template_slice(template, l_start_t, l_end_t);
         let ra = template_slice(template, r_start_t, r_end_t);
-        let mut mode_l = if la.chars().count() >= params.min_anchor {
+        let mut mode_l = if la.chars().count() >= anchor_floor {
             Some(AnchorMode::Anchor)
         } else {
             None
         };
-        let mut mode_r = if ra.chars().count() >= params.min_anchor {
+        let mut mode_r = if ra.chars().count() >= anchor_floor {
             Some(AnchorMode::Anchor)
         } else {
             None
@@ -308,6 +522,34 @@ pub fn measure_locus(
     hits: &[SsrHit],
     params: &MeasureParams,
 ) -> LocusMeasurement {
+    let specs = match template {
+        Some(t) if !t.is_empty() => build_region_specs(t, hits, params),
+        _ => Vec::new(),
+    };
+    measure_locus_with_specs(seqs, template, specs, params)
+}
+
+/// Like [`measure_locus`], but builds regions with the canonical
+/// non-overlapping tiling resolver (used by `reference_anchored`).
+pub fn measure_locus_resolved(
+    seqs: &[String],
+    template: Option<&str>,
+    hits: &[SsrHit],
+    params: &MeasureParams,
+) -> LocusMeasurement {
+    let specs = match template {
+        Some(t) if !t.is_empty() => build_region_specs_resolved(t, hits, params),
+        _ => Vec::new(),
+    };
+    measure_locus_with_specs(seqs, template, specs, params)
+}
+
+fn measure_locus_with_specs(
+    seqs: &[String],
+    template: Option<&str>,
+    mut specs: Vec<RegionSpec>,
+    params: &MeasureParams,
+) -> LocusMeasurement {
     let mut raw_len_counts: BTreeMap<usize, u64> = BTreeMap::new();
     for s in seqs {
         *raw_len_counts.entry(s.len()).or_insert(0) += 1;
@@ -328,11 +570,7 @@ pub fn measure_locus(
     let Some(template) = template else {
         return out;
     };
-    if seqs.is_empty() || template.is_empty() {
-        return out;
-    }
-    let mut specs = build_region_specs(template, hits, params);
-    if specs.is_empty() {
+    if seqs.is_empty() || template.is_empty() || specs.is_empty() {
         return out;
     }
     let mut refined_flags = vec![false; specs.len()];
@@ -811,5 +1049,40 @@ mod tests {
         let on_vec_sum: u64 = on.vec_counts.values().sum();
         let off_vec_sum: u64 = off.vec_counts.values().sum();
         assert_eq!(on_vec_sum, off_vec_sum);
+    }
+
+    #[test]
+    fn resolved_tiling_selects_ag_plus_tag_not_overlapping_agt() {
+        let hits = vec![
+            SsrHit { start: 148, end: 152, motif: "AG".into(), unit: 2, reps: 2 },
+            SsrHit { start: 150, end: 156, motif: "AGT".into(), unit: 3, reps: 2 },
+            SsrHit { start: 151, end: 157, motif: "GTA".into(), unit: 3, reps: 2 },
+            SsrHit { start: 152, end: 158, motif: "TAG".into(), unit: 3, reps: 2 },
+        ];
+        let sel = resolve_nonoverlapping_hits(&hits);
+        let toks: Vec<(usize, usize, &str)> =
+            sel.iter().map(|h| (h.start, h.end, h.motif.as_str())).collect();
+        assert_eq!(toks, vec![(148, 152, "AG"), (152, 158, "TAG")]);
+    }
+
+    #[test]
+    fn resolved_builder_merges_ag_and_tag_compound_region() {
+        let left = "GCTAGCTTACGGATTACAGCTTAGCGGCCA";
+        let right = "GTCAGTTGCAATGCCAGGATCAGCTTGACC";
+        let template = format!("{left}AGAGTAGTAG{right}");
+        let off = left.len();
+        let hits = vec![
+            SsrHit { start: off, end: off + 4, motif: "AG".into(), unit: 2, reps: 2 },
+            SsrHit { start: off + 2, end: off + 8, motif: "AGT".into(), unit: 3, reps: 2 },
+            SsrHit { start: off + 3, end: off + 9, motif: "GTA".into(), unit: 3, reps: 2 },
+            SsrHit { start: off + 4, end: off + 10, motif: "TAG".into(), unit: 3, reps: 2 },
+        ];
+        let params = MeasureParams::default();
+        let specs = build_region_specs_resolved(&template, &hits, &params);
+        assert_eq!(specs.len(), 1);
+        let sp = &specs[0];
+        assert_eq!((sp.start, sp.end, sp.span), (off, off + 10, 10));
+        assert_eq!(sp.unit, 2);
+        assert_eq!(sp.motifs, "AGx2;TAGx2");
     }
 }

@@ -175,12 +175,15 @@ pub fn run(cli: &Cli) -> Result<()> {
     }
 
     log::info!("calling genotypes");
+    let reference_anchored = matches!(cli.flank_discovery, FlankDiscovery::ReferenceAnchored);
     let opts = GenotypeOpts {
         modal_guard: cli.modal_guard,
         modal_margin_per_read: cli.modal_margin_per_read,
         het_mode_guard: cli.het_refine,
         adj_minor_longer: if cli.het_refine { 0.25 } else { 0.40 },
         dlln_adj: Some(if cli.het_refine { 0.39 } else { 0.40 }),
+        region_min_support_frac: if reference_anchored { 0.05 } else { 0.0 },
+        region_min_support_reads: if reference_anchored { 5 } else { 0 },
         ..GenotypeOpts::default()
     };
     let calls: Vec<LocusCall> = measurements
@@ -404,11 +407,14 @@ fn measure_task_reference_anchored(
             )
         })?;
 
-    // Discover SSR hits on the reference sequence.
-    let hits = ssr::find_ssr_hits_v09(ref_seq).with_context(ctx)?;
+    // Discover raw SSR hits on the reference sequence, then resolve
+    // overlapping/rotated hits into a canonical non-overlapping tiling.
+    let raw_hits = ssr::find_ssr_hits_raw_v09(ref_seq).with_context(ctx)?;
+    let hits = measure::resolve_nonoverlapping_hits(&raw_hits);
 
     // Perform anchored measurement using the reference as template.
-    let mut rec = measure::measure_locus(&seqs, Some(ref_seq), &hits, measure_params);
+    let mut rec =
+        measure::measure_locus_resolved(&seqs, Some(ref_seq), &hits, measure_params);
     rec.barcode = task.barcode.clone();
     rec.primer = task.primer.clone();
 

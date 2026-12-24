@@ -35,6 +35,12 @@ pub struct GenotypeOpts {
     /// Adjacent-allele minor-fraction threshold when the minor allele is
     /// longer than the major allele (cannot be PCR stutter of the major).
     pub adj_minor_longer: f64,
+    /// Minimum fraction of locus reads a multi-region sub-region must have
+    /// successfully measured to contribute to the merged genotype.
+    /// Zero disables support gating (legacy behaviour).
+    pub region_min_support_frac: f64,
+    /// Minimum absolute measured-read support for a multi-region sub-region.
+    pub region_min_support_reads: u64,
 }
 
 impl Default for GenotypeOpts {
@@ -57,6 +63,8 @@ impl Default for GenotypeOpts {
             het_mode_guard: false,
             het_mode_margin_per_read: 0.10,
             adj_minor_longer: 0.40,
+            region_min_support_frac: 0.0,
+            region_min_support_reads: 0,
         }
     }
 }
@@ -693,12 +701,23 @@ pub fn genotype_locus(
     opts: &GenotypeOpts,
 ) -> LocusCall {
     if !rec.regions.is_empty() {
+        let multi_region = rec.regions.len() > 1;
+        let min_support = if multi_region {
+            let frac = (rec.n_reads as f64 * opts.region_min_support_frac).ceil() as u64;
+            frac.max(opts.region_min_support_reads)
+        } else {
+            0
+        };
         let mut region_calls = Vec::with_capacity(rec.regions.len());
         for rg in &rec.regions {
             let mut rc = call_region(&rg.counts_adj, rg.spec.unit, rg.spec.span, bank, opts);
             rc.region_idx = rg.spec.idx;
             rc.motifs = rg.spec.motifs.clone();
             rc.unit = rg.spec.unit;
+            if min_support > 0 && rc.n < min_support {
+                rc.alleles = None;
+                rc.zygosity = Zygosity::NoCall;
+            }
             region_calls.push(rc);
         }
         let merged = merge_regions(&region_calls, &rec.vec_counts, opts);

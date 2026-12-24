@@ -11,9 +11,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use crate::measure::{build_region_specs, MeasureParams};
+use crate::measure::{build_region_specs_resolved, MeasureParams};
 use crate::model::RegionSpec;
-use crate::ssr::find_ssr_hits_v09;
+use crate::ssr::find_ssr_hits_raw_v09;
 
 /// Load a reference amplicon FASTA and map primer names to sequences.
 ///
@@ -57,19 +57,20 @@ fn parse_reference_fasta(text: &str) -> HashMap<String, String> {
 
 /// Discover SSR regions on one reference sequence.
 ///
-/// Finds SSR hits with [`find_ssr_hits_v09`] and builds anchored region
-/// specs with [`build_region_specs`].
+/// Uses raw v09 hits followed by the non-overlapping tiling resolver and
+/// compound-region builder.
 pub fn discover_reference_regions(
     ref_seq: &str,
     params: &MeasureParams,
 ) -> Result<Vec<RegionSpec>> {
-    let hits = find_ssr_hits_v09(ref_seq)?;
-    Ok(build_region_specs(ref_seq, &hits, params))
+    let hits = find_ssr_hits_raw_v09(ref_seq)?;
+    Ok(build_region_specs_resolved(ref_seq, &hits, params))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ssr::find_ssr_hits_v09;
     use tempfile::TempDir;
 
     #[test]

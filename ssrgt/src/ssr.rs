@@ -294,6 +294,53 @@ fn dedup_nested_v09(hits: Vec<V09Hit>) -> Vec<V09Hit> {
         .collect()
 }
 
+/// Raw v09-equivalent hits with min repeat copies, **before** rotation or
+/// nested deduplication. Used by the reference-anchored region resolver,
+/// which performs overlap/non-overlapping tiling before region construction.
+pub fn find_ssr_hits_raw_v09_min_copies(
+    template: &str,
+    min_copies: u8,
+) -> Result<Vec<SsrHit>> {
+    let units: [(u8, u8); 5] = [
+        (2, min_copies),
+        (3, min_copies),
+        (4, min_copies),
+        (5, min_copies),
+        (6, min_copies),
+    ];
+    let raw = unit_hits_v09(template, &units);
+    let mut hits: Vec<SsrHit> = raw
+        .into_iter()
+        .map(|h| {
+            let unit = h.motif.chars().count();
+            let reps = if unit > 0 {
+                (h.end - h.start) / unit
+            } else {
+                0
+            };
+            SsrHit {
+                start: h.start,
+                end: h.end,
+                motif: h.motif,
+                unit,
+                reps,
+            }
+        })
+        .collect();
+    hits.sort_by(|a, b| {
+        (a.start, a.end, a.unit, &a.motif).cmp(&(b.start, b.end, b.unit, &b.motif))
+    });
+    hits.dedup_by(|a, b| {
+        a.start == b.start && a.end == b.end && a.motif == b.motif
+    });
+    Ok(hits)
+}
+
+/// Raw v09-equivalent hits using the default >=2 copies discovery rule.
+pub fn find_ssr_hits_raw_v09(template: &str) -> Result<Vec<SsrHit>> {
+    find_ssr_hits_raw_v09_min_copies(template, 2)
+}
+
 /// hp_tr_finder 0.9-equivalent unit hit finder for `2-2,3-2,4-2,5-2,6-2`
 /// with rotation + nested dedup and 0-based half-open coordinates.
 pub fn find_ssr_hits_v09(template: &str) -> Result<Vec<SsrHit>> {
