@@ -268,6 +268,7 @@ pub fn template_ssr_flanks_from_measurement(
 // ---------------------------------------------------------------------------
 
 pub(crate) const MIN_SSR_LEN: usize = 6;
+/// Default maximum gap (bp) between adjacent SSR hits to merge into one region.
 pub(crate) const HIT_MERGE_GAP: usize = 12;
 pub(crate) const LOCUS_MERGE_GAP: usize = 12;
 const MIN_CLUSTER_READS: usize = 3;
@@ -1390,7 +1391,7 @@ pub fn discover_cluster_consensus(
     for c in &clusters {
         let hits = ssr::find_ssr_hits_v09(&c.consensus)
             .with_context(|| format!("hp_tr_finder(v09) failed for {barcode}/{primer} cluster"))?;
-        regs_by_cidx.push(parse_regions_from_hits(&hits, MIN_SSR_LEN, HIT_MERGE_GAP));
+        regs_by_cidx.push(parse_regions_from_hits(&hits, MIN_SSR_LEN, params.merge_gap));
     }
 
     let mut instances: Vec<Instance> = Vec::new();
