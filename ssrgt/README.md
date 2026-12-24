@@ -160,7 +160,7 @@ panel (e.g. unit 2 stops at copy 25 = 50 bp), larger alleles reuse the clamped
 edge kernel, which can make a lower allele win the likelihood despite the
 histogram mode being higher. The guard only affects the hom branch (het
 calls and het/hom thresholds are unchanged): when the ML best-hom allele
-differs from the grid-snapped histogram mode over the candidate set (highest
+differs from the observed histogram mode over the candidate set (highest
 support; ties -> higher hom LL, then smaller allele) and either
 
 - the ML allele copy is inside panel support while the mode allele copy is

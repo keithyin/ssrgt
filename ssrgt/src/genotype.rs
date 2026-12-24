@@ -13,7 +13,6 @@ use crate::model::{LocusCall, LocusMeasurement, Zygosity};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GenotypeOpts {
-    pub auto_grid_frac: f64,
     pub cand_min_frac: f64,
     pub lr_thresh: f64,
     pub dlln_thresh: Option<f64>,
@@ -46,7 +45,6 @@ pub struct GenotypeOpts {
 impl Default for GenotypeOpts {
     fn default() -> Self {
         Self {
-            auto_grid_frac: 0.75,
             cand_min_frac: 0.05,
             lr_thresh: 30.0,
             dlln_thresh: Some(0.5),
@@ -160,7 +158,7 @@ fn empty_region_call(unit: usize) -> RegionCall {
 pub fn call_region(
     counts: &BTreeMap<i32, u64>,
     unit: usize,
-    span: usize,
+    _span: usize,
     bank: &GenericBank,
     opts: &GenotypeOpts,
 ) -> RegionCall {
@@ -176,44 +174,12 @@ pub fn call_region(
     let min_l = *obs.first().unwrap();
     let max_l = *obs.last().unwrap();
 
-    // grid='auto'
-    let mut grid_unit = false;
-    if unit > 0 {
-        let base0 = (span % unit) as i64;
-        let unit_i = unit as i64;
-        let mut ongrid = 0.0f64;
-        for (&l, &c) in obs.iter().zip(cnt.iter()) {
-            if ((l as i64) - base0).rem_euclid(unit_i) == 0 {
-                ongrid += c;
-            }
-        }
-        grid_unit = ongrid / n >= opts.auto_grid_frac;
-    }
-
-    let (all_cands, support): (Vec<i32>, BTreeMap<i32, u64>) = if grid_unit {
-        let base = (span % unit) as i32;
-        let unit_i = unit as i32;
-        let mut all_cands: Vec<i32> = ((min_l - 1)..=(max_l + 1))
-            .filter(|a| a.rem_euclid(unit_i) == base)
-            .collect();
-        if all_cands.is_empty() {
-            all_cands = (min_l..=max_l).collect();
-        }
-        let mut support: BTreeMap<i32, u64> = BTreeMap::new();
-        for (&l, &c) in &trimmed {
-            let q = ((l as f64 - base as f64) / unit as f64).round_ties_even() as i32;
-            let a = q * unit_i + base;
-            *support.entry(a).or_insert(0) += c;
-        }
-        (all_cands, support)
+    let all_cands: Vec<i32> = if (max_l as i64 - min_l as i64) <= opts.max_width as i64 {
+        (min_l..=max_l).collect()
     } else {
-        let all_cands: Vec<i32> = if (max_l as i64 - min_l as i64) <= opts.max_width as i64 {
-            (min_l..=max_l).collect()
-        } else {
-            obs.clone()
-        };
-        (all_cands, trimmed.clone())
+        obs.clone()
     };
+    let support = trimmed.clone();
 
     // cand_mode='support'
     let min_support = 2.0f64.max(opts.cand_min_frac * n);
@@ -244,7 +210,7 @@ pub fn call_region(
     let best_hom_ll = hom_ll[ibest_hom];
     let best_hom_a = cands[ibest_hom];
 
-    // Hom-region modal fallback guard. The grid-snapped histogram mode over
+    // Hom-region modal fallback guard. The observed histogram mode over
     // the candidate set is the highest-support allele; ties prefer higher hom
     // LL, then the smaller allele. If the panel-clamped ML best-hom allele
     // differs from the mode, fall back to the mode when either:

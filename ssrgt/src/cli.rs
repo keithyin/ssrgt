@@ -149,7 +149,7 @@ pub struct Cli {
 
     /// Hom-region modal fallback guard for `--flank-discovery template_ssr` (default:
     /// on; set false to disable). When the ML best-hom allele differs from the
-    /// grid-snapped histogram mode and either the mode allele lies beyond panel
+    /// observed histogram mode and either the mode allele lies beyond panel
     /// copy support while the ML allele is in-range, or the per-read ML
     /// log-likelihood margin is at most `--modal-margin-per-read`, call the
     /// mode allele instead. Het calls are unchanged; ignored by cluster_consensus.
