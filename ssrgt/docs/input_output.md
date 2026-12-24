@@ -1,6 +1,6 @@
 # ssrgt 输入与输出详解
 
-本文档详细说明 `ssrgt` 命令行程序接受的全部输入、格式约束、输出目录结构以及每个输出文件的字段定义。算法与分型判定细节见 [analysis_logic.html](analysis_logic.html)；本文档只关注「输入什么、输出什么」。行为以当前源码（`src/cli.rs`、`src/inputs.rs`、`src/amplicut_stage.rs`、`src/primer_cluster.rs`、`src/pipeline.rs`、`src/genotype.rs`、`src/flank.rs`、`src/allele_catalog.rs`）为准。
+本文档详细说明 `ssrgt` 命令行程序接受的全部输入、格式约束、输出目录结构以及每个输出文件的字段定义。算法与分型判定细节见 [analysis_logic.html](analysis_logic.html)；本文档只关注「输入什么、输出什么」。行为以当前源码（`src/cli.rs`、`src/inputs.rs`、`src/amplicut_stage.rs`、`src/primer_cluster.rs`、`src/pipeline.rs`、`src/genotype.rs`、`src/flank.rs`、`src/allele_catalog.rs`、`src/reference.rs`）为准。
 
 ## 1. 数据流总览
 
@@ -8,6 +8,7 @@
 命令行参数
   ├─ 输入 FASTQ 文件/目录 ──► barcode 展开与校验
   ├─ 引物表 -p            ──► 引物名称与引物序列
+  ├─ 参考 FASTA --reference-fasta ──► reference_anchored 策略专用（可选，见 2.4）
   └─ -o 输出目录           ──► 目录检查（非空需 --force）
 
 (1) amplicut：按 barcode × primer 拆分 reads
@@ -15,7 +16,7 @@
 (2) primer-cluster 过滤（默认开启：--primer-cluster-filter true；false 关闭）
         └─► <out_dir>/primer_cluster/filtered/ 作为后续测量输入
 (3) 每个 barcode × primer locus：
-        template_ssr / cluster_consensus / prod_catalog_v1
+        template_ssr / cluster_consensus / prod_catalog_v1 / reference_anchored
         └─► 测量计数 → 分型
 (4) 输出：
         ├─ <out_dir>/calls.tsv                         （始终写）
@@ -56,7 +57,8 @@ ssrgt -p primers.csv -o out_dir [OPTIONS] INPUT...
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
-| `--flank-discovery <MODE>` | `prod_catalog_v1` | `prod_catalog_v1`（默认）：引物锚定全扩增子等位基因 catalog（PRD-03）；`template_ssr`（别名 `mode`）：单一模板 + 模板 SSR 发现；`cluster_consensus`（别名 `prod_v4t_d7`）：按长度簇共识发现 flank。 |
+| `--flank-discovery <MODE>` | `prod_catalog_v1` | `prod_catalog_v1`（默认）：引物锚定全扩增子等位基因 catalog（PRD-03）；`template_ssr`（别名 `mode`）：单一模板 + 模板 SSR 发现；`cluster_consensus`（别名 `prod_v4t_d7`）：按长度簇共识发现 flank；`reference_anchored`：用外部参考扩增子 FASTA 引导 SSR 区域发现与 flank 提取（见 2.4）。 |
+| `--reference-fasta <FILE>` | 无 | 仅 `reference_anchored` 策略使用的参考扩增子 FASTA（格式与 header 匹配规则见 2.4）。选择 `reference_anchored` 时必须提供；提供 `--reference-fasta` 但策略不是 `reference_anchored` 时报错。 |
 | `--repeat-normalize <BOOL>` | `true` | 是否开启 stage-2 read 级重复区边界归一化。对所有策略生效；`false` 时复现 stage-1 锚定长度。 |
 | `--modal-guard <BOOL>` | `true` | 纯合区域 modal fallback 守卫开关。 |
 | `--modal-margin-per-read <F64>` | `0.05` | modal guard 的每 read 平均 log-likelihood 容差（nats/read），必须有限且 `>= 0`。 |
@@ -141,9 +143,31 @@ PG01,ACGTACGTACGTACGTACGT,TTGCAAGCTTGCAAGCTTGC
 - 未匹配任何引物对、质量不达标、引物编辑数 > 2、inner 长度 < 15 或 span 不在 50–800 范围的 read 被丢弃。
 - 某个 barcode × primer 没有任何匹配 reads 时，其 `<barcode>__<primer>.fastq` 不会生成；下游把缺失文件当作 0 reads 处理，因此 `calls.tsv` 仍会为该组合输出一行。
 
-### 2.4 运行时不需要其他外部输入
+### 2.4 参考扩增子 FASTA 输入（`--reference-fasta`，仅 `reference_anchored`）
 
-参考面板误差模型与统计数据在编译期通过 `src/panel_data.rs` 嵌入二进制，运行时不读取外部面板表、Python 文件或模型文件。
+`reference_anchored` 策略用外部参考扩增子序列引导 SSR 区域发现与 flank 提取，再用这些 flank 对 reads 做锚定测量。参考 FASTA 每个引物位点一条记录，标准 FASTA 格式（`>` 开头 header 行，其后为序列行，多行序列自动拼接）：
+
+```
+>PM01 chr1:100-400
+ACGTCGTA...
+>PM02 chr1:500-800
+...
+```
+
+**Header 匹配规则**：每条记录 header 的第一个空白分隔 token 必须与内部引物名**直接相等**。内部引物名是 `amplicut::load_primers` 剥去尾部 `F`/`R` 后的名字（例如引物表中的 `PM01F`/`PM01R` 均剥为 `PM01`），因此 header 必须使用剥后的名字，而不是引物表里的原名：
+
+- 正确：`>PM01 chr1:...`（或裸 `>PM01`）；
+- 错误：`>PM01F`、`>PM01R`（带 F/R 后缀不匹配）。
+
+匹配为区分大小写的精确匹配，无别名、无大小写归一化；header 第一个 token 之后的描述文字不影响匹配。
+
+- 某个引物在参考 FASTA 中没有对应记录时，该 locus 直接报错，整个运行失败（硬错误，不会静默跳过）。
+- 参考 FASTA 中多余的记录（无对应引物）不影响运行。
+- 该 FASTA 序列即 `reference_anchored` 策略的测量模板：SSR 区域在参考序列上发现（`find_ssr_hits_v09`），reads 以该序列为模板做锚定测量；`calls.tsv` 的 `template_len` 即参考序列长度（见 3.4）。
+
+### 2.5 运行时不需要其他外部输入
+
+除可选的 `--reference-fasta`（仅 `reference_anchored` 策略）外，运行时不需要其他外部输入：参考面板误差模型与统计数据在编译期通过 `src/panel_data.rs` 嵌入二进制，运行时不读取外部面板表、Python 文件或模型文件。
 
 ## 3. 输出
 
@@ -276,7 +300,7 @@ sample	primer	genotype	zygosity	coordinate	n_reads	n_regions	template_len	phase_
 | `coordinate` | 固定 `ssr_region` | 兼容原 Python 流程的固定坐标列。 |
 | `n_reads` | 整数 | 该 locus 进入测量的 reads 数：默认（primer-cluster 过滤开启）来自 `primer_cluster/filtered/<barcode>__<primer>.fastq`；使用 `--primer-cluster-filter false` 关闭过滤时来自 `amplicut/<barcode>__<primer>.fastq`。无 reads 时为 `0`。 |
 | `n_regions` | 整数 | 测量阶段得到的 SSR 区域数（`regions.len()`）；无 SSR 时为 `0`。 |
-| `template_len` | 整数 | `template_ssr`：所选模板序列长度；`cluster_consensus`：原始 reads 长度的上中位数；`prod_catalog_v1`：（按 primer mode 去引物后的）insert 长度中位数；无数据时为 `0`。 |
+| `template_len` | 整数 | `template_ssr`：所选模板序列长度；`cluster_consensus`：原始 reads 长度的上中位数；`prod_catalog_v1`：（按 primer mode 去引物后的）insert 长度中位数；`reference_anchored`：参考 FASTA 中该引物对应参考序列的长度；无数据时为 `0`。 |
 | `phase_support` | 整数 | 多区域定相最佳配置的联合 read 支持数（来自 `vec_counts`）；单区域、纯合或无定相时为 `0`。 |
 | `region_summary` | 字符串 | 各区域的判读摘要；无 SSR 时为 `NO_SSR(whole):...`；有区域但全部未能判读时为空字符串。 |
 
@@ -322,6 +346,8 @@ max_span  rep_span  span  motif_norms
 - **`template_ssr`**：对每个最终测量区域（含读段反馈细化后的坐标），从模板 SSR 两侧各取最多 25 bp，要求左右 flank 均 ≥ 8 bp，否则跳过。只填写：
   `barcode`、`primer`、`region_id = "<primer>_r<idx>"`、`left_flank`、`right_flank`、`span`、`unit`、`motif`、`n_reads`（该 locus 测量 reads 数）；其余列留空。
 - **`cluster_consensus`**：37 列全部填写；`region_id = "<primer>_l<li>"`。
+- **`reference_anchored`**：对每个最终测量区域，从参考 FASTA 序列的 SSR 区域两侧各取最多 25 bp（左右 flank 均 ≥ 8 bp，否则跳过该区域），flank 取自参考序列。只填写：
+  `barcode`、`primer`、`region_id = "<primer>_l<idx>"`、`left_flank`、`right_flank`、`span`、`unit`、`motif`、`n_reads`（该 locus 测量 reads 数）以及 `flank_source = "reference"`；其余统计列留空（与 `template_ssr` 相同模式）。
 - **`prod_catalog_v1`**：同样输出 37 列；`region_id = "<primer>_l<li>"`；开启 `--catalog-branch-flanks true` 时，对 `boundary_allele_specific` 位点额外输出，`region_id = "<primer>_l<li>_a<allele_idx>"`。`flank_source`：catalog 通路为 `catalog_ref` / `catalog_allele` / `catalog_branch`；`hybrid` 门控回退到 `cluster_consensus` 时为 `ref` / `allele` / `allele_weak`。其中（catalog 通路行）`support` 为最高频测量长度 reads 数、`support_frac = support / n_used_reads`；`anchor_support_reads`/`repeat_support_reads` 等于观测 reads 数 `n_obs`，`anchor_frac`/`repeat_frac = n_obs / n_raw_reads`；`cluster_support = support`、`cluster_reads = n_obs`、`cluster_frac = support / n_raw_reads`；`mode_detected = ref_detected`（0/1）；`is_hard_candidate = !ref_detected`；`max_inter_purity` 为模板区域重复纯度。注意 `--catalog-gate shadow` 下 `flanks.tsv` 实际内容来自 `cluster_consensus`（默认 `hybrid` 按门控选择 catalog 或 `cluster_consensus`，按实际选中通路填写各列）。
 
 #### 列定义（`cluster_consensus` 为完整定义；列义以该策略为准）
@@ -330,7 +356,7 @@ max_span  rep_span  span  motif_norms
 |---|---|
 | `barcode` | barcode / sample。 |
 | `primer` | 规范 primer 名。 |
-| `region_id` | 区域标识：`template_ssr` 为 `<primer>_r<idx>`，`cluster_consensus`/`prod_catalog_v1` 为 `<primer>_l<idx>`。 |
+| `region_id` | 区域标识：`template_ssr` 为 `<primer>_r<idx>`，`cluster_consensus`/`prod_catalog_v1`/`reference_anchored` 为 `<primer>_l<idx>`。 |
 | `left_flank` | 左侧 flank 序列（通常最多 25 bp，要求 ≥ 8 bp）。 |
 | `right_flank` | 右侧 flank 序列（通常最多 25 bp，要求 ≥ 8 bp）。 |
 | `support` | anchor 支持 reads 数 `n_sup`（等同于 `anchor_support_reads`）。 |
@@ -351,7 +377,7 @@ max_span  rep_span  span  motif_norms
 | `mode_detected` | 是否有实例来自 modal-length 簇（`1`/`0`）。 |
 | `ref_detected` | 是否有实例命中参考簇（`1`/`0`）。 |
 | `is_hard_candidate` | `ref_detected ? 0 : 1`。 |
-| `flank_source` | flank 来源：`cluster_consensus` 为 `ref` / `allele` / `allele_weak`；catalog 见上节。 |
+| `flank_source` | flank 来源：`cluster_consensus` 为 `ref` / `allele` / `allele_weak`；`reference_anchored` 为 `reference`；catalog 见上节。 |
 | `flank_len_l` | `left_flank` 长度（bp）。 |
 | `flank_len_r` | `right_flank` 长度（bp）。 |
 | `homology_ok` | flank 同源性检查是否通过（`1`/`0`）；参考来源默认为 `1`，等位基因来源要求两侧 15 bp 与坐标序列 identity ≥ 0.75。 |
@@ -438,6 +464,7 @@ max_span  rep_span  span  motif_norms
 |---|---|---|---|
 | `template_ssr` | `template_ssr` | 忽略 | 仅 9 列有值，其余留空；`region_id=<primer>_r<idx>` |
 | `cluster_consensus` | `cluster_consensus` | 忽略 | 37 列完整；`region_id=<primer>_l<idx>` |
+| `reference_anchored` | `reference_anchored`（参考 FASTA 引导） | 忽略 | 仅 10 列有值（含 `flank_source=reference`），其余留空；`region_id=<primer>_l<idx>` |
 | `prod_catalog_v1` + `--catalog-gate hybrid`（默认） | 满足条件时 catalog，否则 `cluster_consensus` | 写出 | 按实际选中的通路输出 |
 | `prod_catalog_v1` + `--catalog-gate off` | catalog | 写出 | 37 列；`flank_source` 为 `catalog_ref`/`catalog_allele`（可选 branch 行） |
 | `prod_catalog_v1` + `--catalog-gate shadow` | `cluster_consensus`（catalog 仅诊断） | 写出 | 同 `cluster_consensus` |
