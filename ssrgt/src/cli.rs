@@ -134,6 +134,13 @@ pub struct Cli {
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub repeat_normalize: bool,
 
+    /// For reference_anchored: detect pure single-motif regions whose called
+    /// allele lengths are off the region's repeat-unit grid and explain the
+    /// residual with a nearby homopolymer / alternate-period tract (default:
+    /// false).
+    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    pub residual_explain: bool,
+
     /// Maximum gap (bp) between adjacent SSR hits to merge them into one
     /// composite region during flank discovery and region-spec building
     /// (default: 12).

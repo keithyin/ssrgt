@@ -12,6 +12,7 @@ pub mod panel_data;
 pub mod pipeline;
 pub mod primer_cluster;
 pub mod reference;
+pub mod residual;
 pub mod ssr;
 pub mod template;
 pub mod unique_kmer;

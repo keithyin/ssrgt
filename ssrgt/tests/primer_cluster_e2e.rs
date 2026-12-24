@@ -134,6 +134,7 @@ fn make_cli(primers: PathBuf, out_dir: PathBuf, input_dir: PathBuf, enabled: boo
         catalog_diagnostics: None,
         catalog_primer_mode: ssrgt::cli::PrimerMode::Auto,
         repeat_normalize: true,
+        residual_explain: false,
         hit_merge_gap: 12,
         modal_guard: true,
         modal_margin_per_read: 0.05,

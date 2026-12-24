@@ -21,6 +21,7 @@ use crate::measure::{self, MeasureParams};
 use crate::model::{LocusCall, LocusMeasurement};
 use crate::primer_cluster;
 use crate::reference;
+use crate::residual::{self, ResidualExplanation};
 use crate::ssr;
 use crate::template::{self, TemplateParams};
 
@@ -137,15 +138,17 @@ pub fn run(cli: &Cli) -> Result<()> {
         LocusMeasurement,
         Vec<flank::FlankRow>,
         Option<CatalogDiagnostics>,
+        Vec<ResidualExplanation>,
     )> = tasks
         .par_iter()
         .map(|task| match cli.flank_discovery {
             FlankDiscovery::TemplateSsr => {
                 measure_task_template_ssr(task, &template_params, &measure_params)
-                    .map(|(m, f)| (m, f, None))
+                    .map(|(m, f)| (m, f, None, Vec::new()))
             }
             FlankDiscovery::ClusterConsensus => {
-                measure_task_cluster_consensus(task, &measure_params).map(|(m, f)| (m, f, None))
+                measure_task_cluster_consensus(task, &measure_params)
+                    .map(|(m, f)| (m, f, None, Vec::new()))
             }
             FlankDiscovery::ProdCatalogV1 => measure_task_prod_catalog_v1(
                 task,
@@ -154,22 +157,28 @@ pub fn run(cli: &Cli) -> Result<()> {
                 &catalog_cfg,
                 cli.catalog_gate,
                 cli.catalog_branch_flanks,
-            ),
-            FlankDiscovery::ReferenceAnchored => {
-                measure_task_reference_anchored(task, &measure_params, reference_map.as_ref())
-                    .map(|(m, f)| (m, f, None))
-            }
+            )
+            .map(|(m, f, d)| (m, f, d, Vec::new())),
+            FlankDiscovery::ReferenceAnchored => measure_task_reference_anchored(
+                task,
+                &measure_params,
+                reference_map.as_ref(),
+                cli.residual_explain,
+            )
+            .map(|(m, f, exps)| (m, f, None, exps)),
         })
         .collect::<Result<Vec<_>>>()?;
     let mut flanks: Vec<flank::FlankRow> = Vec::new();
     let mut measurements: Vec<LocusMeasurement> = Vec::with_capacity(results.len());
     let mut catalog_diags: Vec<CatalogDiagnostics> = Vec::new();
-    for (m, mut f, d) in results {
+    let mut residual_explanations: Vec<ResidualExplanation> = Vec::new();
+    for (m, mut f, d, exps) in results {
         measurements.push(m);
         flanks.append(&mut f);
         if let Some(d) = d {
             catalog_diags.push(d);
         }
+        residual_explanations.extend(exps);
     }
 
     log::info!("calling genotypes");
@@ -219,7 +228,65 @@ pub fn run(cli: &Cli) -> Result<()> {
             );
         }
     }
+    if cli.residual_explain {
+        let exp_path = cli.out_dir.join("residual_explanations.tsv");
+        write_residual_explanations(&exp_path, &residual_explanations)?;
+        log::info!(
+            "wrote {} residual explanations -> {}",
+            residual_explanations.len(),
+            exp_path.display()
+        );
+    }
     Ok(())
+}
+
+fn fmt_count_map(m: &BTreeMap<i32, u64>) -> String {
+    m.iter()
+        .map(|(k, v)| format!("{k}:{v}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn write_residual_explanations(path: &Path, rows: &[ResidualExplanation]) -> Result<()> {
+    let file = File::create(path).with_context(|| format!("create {}", path.display()))?;
+    let mut w = BufWriter::new(file);
+    writeln!(
+        w,
+        "barcode\tprimer\tregion_idx\tunit\tspan\tmotifs\tcandidate_kind\tcandidate_start\tcandidate_end\tcandidate_motif\tcandidate_ref_len\tjoint_reads\tagree_frac\toff_agree_frac\tzero_agree_frac\traw_counts\tresolved_counts"
+    )?;
+    let mut sorted: Vec<&ResidualExplanation> = rows.iter().collect();
+    sorted.sort_by(|a, b| {
+        (a.barcode.as_str(), a.primer.as_str(), a.region_idx).cmp(&(
+            b.barcode.as_str(),
+            b.primer.as_str(),
+            b.region_idx,
+        ))
+    });
+    for e in sorted {
+        writeln!(
+            w,
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}\t{:.4}\t{:.4}\t{}\t{}",
+            e.barcode,
+            e.primer,
+            e.region_idx,
+            e.unit,
+            e.span,
+            e.motifs,
+            e.candidate_kind,
+            e.candidate_start,
+            e.candidate_end,
+            e.candidate_motif,
+            e.candidate_ref_len,
+            e.joint_reads,
+            e.agree_frac,
+            e.off_agree_frac,
+            e.zero_agree_frac,
+            fmt_count_map(&e.raw_counts),
+            fmt_count_map(&e.resolved_counts)
+        )?;
+    }
+    w.flush()
+        .with_context(|| format!("flush {}", path.display()))
 }
 
 fn json_escape(s: &str) -> String {
@@ -351,6 +418,11 @@ fn prepare_out_dir(cli: &Cli) -> Result<()> {
                 fs::remove_file(&flanks)
                     .with_context(|| format!("cannot remove {}", flanks.display()))?;
             }
+            let residual = cli.out_dir.join("residual_explanations.tsv");
+            if residual.exists() {
+                fs::remove_file(&residual)
+                    .with_context(|| format!("cannot remove {}", residual.display()))?;
+            }
         }
     } else {
         fs::create_dir_all(&cli.out_dir)
@@ -390,7 +462,12 @@ fn measure_task_reference_anchored(
     task: &LocusTask,
     measure_params: &MeasureParams,
     reference_map: Option<&HashMap<String, String>>,
-) -> Result<(LocusMeasurement, Vec<flank::FlankRow>)> {
+    residual_explain: bool,
+) -> Result<(
+    LocusMeasurement,
+    Vec<flank::FlankRow>,
+    Vec<ResidualExplanation>,
+)> {
     let ctx = || format!("locus barcode={} primer={}", task.barcode, task.primer);
     let seqs = inputs::read_fastq_seqs(&task.path).with_context(ctx)?;
 
@@ -414,6 +491,12 @@ fn measure_task_reference_anchored(
     let mut rec = measure::measure_locus_resolved(&seqs, Some(ref_seq), &hits, measure_params);
     rec.barcode = task.barcode.clone();
     rec.primer = task.primer.clone();
+
+    let explanations = if residual_explain {
+        residual::explain_measurement(&mut rec, &seqs, ref_seq, &raw_hits)
+    } else {
+        Vec::new()
+    };
 
     // Generate FlankRows from the measurement, setting flank_source to "reference".
     let mut rows = Vec::new();
@@ -442,7 +525,7 @@ fn measure_task_reference_anchored(
         rows.push(row);
     }
 
-    Ok((rec, rows))
+    Ok((rec, rows, explanations))
 }
 
 fn measure_task_cluster_consensus(

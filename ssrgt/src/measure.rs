@@ -472,7 +472,7 @@ fn refine_mode_specs(
     }
 }
 
-fn find_best(
+pub(crate) fn find_best(
     anchor: &[u8],
     read: &[u8],
     k: i32,
@@ -502,7 +502,7 @@ fn find_best(
     Some((best.0, best.1, res.edit_distance))
 }
 
-fn k_for_anchor(anchor: &str, mode: AnchorMode) -> i32 {
+pub(crate) fn k_for_anchor(anchor: &str, mode: AnchorMode) -> i32 {
     if mode == AnchorMode::Anchor {
         let len = anchor.chars().count();
         ((0.25 * len as f64).round_ties_even() as i32).max(1)
