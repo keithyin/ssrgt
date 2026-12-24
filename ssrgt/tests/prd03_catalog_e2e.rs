@@ -77,6 +77,7 @@ fn base_cli(primers: PathBuf, out_dir: PathBuf, input_dir: PathBuf) -> Cli {
         catalog_diagnostics: None,
         catalog_primer_mode: PrimerMode::Auto,
         repeat_normalize: true,
+        hit_merge_gap: 12,
         modal_guard: true,
         modal_margin_per_read: 0.05,
         het_refine: false,

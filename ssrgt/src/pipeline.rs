@@ -106,6 +106,7 @@ pub fn run(cli: &Cli) -> Result<()> {
     let template_params = TemplateParams::default();
     let measure_params = MeasureParams {
         repeat_normalize: cli.repeat_normalize,
+        merge_gap: cli.hit_merge_gap,
         ..MeasureParams::default()
     };
 
@@ -117,6 +118,7 @@ pub fn run(cli: &Cli) -> Result<()> {
     let catalog_cfg = CatalogConfig {
         measure_mode: cli.catalog_measure_mode,
         primer_mode: cli.catalog_primer_mode,
+        hit_merge_gap: cli.hit_merge_gap,
         ..CatalogConfig::default()
     };
 

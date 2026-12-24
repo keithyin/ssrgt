@@ -127,6 +127,12 @@ pub struct Cli {
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub repeat_normalize: bool,
 
+    /// Maximum gap (bp) between adjacent SSR hits to merge them into one
+    /// composite region during flank discovery and region-spec building
+    /// (default: 12).
+    #[arg(long, value_name = "USIZE", default_value_t = crate::flank::HIT_MERGE_GAP)]
+    pub hit_merge_gap: usize,
+
     /// Hom-region modal fallback guard for `--flank-discovery template_ssr` (default:
     /// on; set false to disable). When the ML best-hom allele differs from the
     /// grid-snapped histogram mode and either the mode allele lies beyond panel
@@ -422,6 +428,42 @@ mod tests {
         ])
         .unwrap();
         assert!(bad_min.validate().is_err());
+    }
+
+    #[test]
+    fn hit_merge_gap_defaults_to_12_and_is_configurable() {
+        let def =
+            Cli::try_parse_from(["ssrgt", "-p", "primers.csv", "-o", "out", "in.fastq"]).unwrap();
+        assert_eq!(def.hit_merge_gap, 12);
+        assert!(def.validate().is_ok());
+
+        let custom = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--hit-merge-gap",
+            "5",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(custom.hit_merge_gap, 5);
+        assert!(custom.validate().is_ok());
+
+        let zero = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--hit-merge-gap",
+            "0",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(zero.hit_merge_gap, 0);
+        assert!(zero.validate().is_ok());
     }
 
     #[test]
