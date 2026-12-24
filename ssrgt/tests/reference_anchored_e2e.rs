@@ -30,7 +30,7 @@ const R2: &str = "GTCAGCCATAGCTTGACCGTA";
 const LEFT: &str = "TCCTTAGCGATTACAGCTTGGCATAGCC";
 /// 20 bp insert between the SSR and the right flank (no `ATGC`/`GAAA` runs,
 /// so the SSR region stays a single clean `GAAAx3` hit).
-const MID: &str = "TTAGCTTGACCGTAAGCTTACGC";
+const MID: &str = "TTAGCTTGACCGTAAGCTTAAGC";
 /// 24 bp of unique right flank.
 const RIGHT: &str = "GGTATCAGCTTGACCGTAAGCTTACGC";
 /// Reference SSR tract: GAAA x3 (unit 4, 12 bp).

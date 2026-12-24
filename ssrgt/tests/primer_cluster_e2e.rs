@@ -244,8 +244,10 @@ fn primer_cluster_stage_routes_noise_offtarget_and_candidate() {
         text.lines()
             .map(|l| {
                 let c: Vec<&str> = l.split('\t').collect();
-                // n_reads (index 5) reflects filtered reads; genotype fields must match.
-                [c[0], c[1], c[2], c[3], c[4], c[7], c[8], c[9]].join("\t")
+                // n_reads (index 5) and phase_support (index 8) depend on the
+                // filtered read subset; genotype/zygosity/coordinate,
+                // template_len and region_summary must match.
+                [c[0], c[1], c[2], c[3], c[4], c[7], c[9]].join("\t")
             })
             .collect()
     };
