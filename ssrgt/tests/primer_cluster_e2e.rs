@@ -126,6 +126,7 @@ fn make_cli(primers: PathBuf, out_dir: PathBuf, input_dir: PathBuf, enabled: boo
         out_dir,
         force: false,
         diagnostics: None,
+        reference_fasta: None,
         flank_discovery: FlankDiscovery::TemplateSsr,
         catalog_measure_mode: ssrgt::cli::CatalogMeasureMode::Tract,
         catalog_gate: ssrgt::cli::CatalogGate::Shadow,

@@ -2,7 +2,7 @@
 //!
 //! This module wires the stages together and contains no domain algorithms.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -20,6 +20,7 @@ use crate::kernel::GenericBank;
 use crate::measure::{self, MeasureParams};
 use crate::model::{LocusCall, LocusMeasurement};
 use crate::primer_cluster;
+use crate::reference;
 use crate::ssr;
 use crate::template::{self, TemplateParams};
 
@@ -122,6 +123,16 @@ pub fn run(cli: &Cli) -> Result<()> {
         ..CatalogConfig::default()
     };
 
+    let reference_map = if matches!(cli.flank_discovery, FlankDiscovery::ReferenceAnchored) {
+        let path = match cli.reference_fasta.as_deref() {
+            Some(p) => p,
+            None => bail!("reference_anchored flank discovery requires --reference-fasta"),
+        };
+        Some(reference::load_reference_fasta(path)?)
+    } else {
+        None
+    };
+
     let results: Vec<(
         LocusMeasurement,
         Vec<flank::FlankRow>,
@@ -144,6 +155,12 @@ pub fn run(cli: &Cli) -> Result<()> {
                 cli.catalog_gate,
                 cli.catalog_branch_flanks,
             ),
+            FlankDiscovery::ReferenceAnchored => measure_task_reference_anchored(
+                task,
+                &measure_params,
+                reference_map.as_ref(),
+            )
+            .map(|(m, f)| (m, f, None)),
         })
         .collect::<Result<Vec<_>>>()?;
     let mut flanks: Vec<flank::FlankRow> = Vec::new();
@@ -365,6 +382,63 @@ fn measure_task_template_ssr(
         }
         None => Vec::new(),
     };
+    Ok((rec, rows))
+}
+
+fn measure_task_reference_anchored(
+    task: &LocusTask,
+    measure_params: &MeasureParams,
+    reference_map: Option<&HashMap<String, String>>,
+) -> Result<(LocusMeasurement, Vec<flank::FlankRow>)> {
+    let ctx = || format!("locus barcode={} primer={}", task.barcode, task.primer);
+    let seqs = inputs::read_fastq_seqs(&task.path).with_context(ctx)?;
+
+    // Look up the reference sequence for this task's primer.
+    let ref_seq = reference_map
+        .and_then(|m| m.get(&task.primer))
+        .with_context(|| {
+            format!(
+                "{}: no reference sequence found for primer '{}'",
+                ctx(),
+                task.primer
+            )
+        })?;
+
+    // Discover SSR hits on the reference sequence.
+    let hits = ssr::find_ssr_hits_v09(ref_seq).with_context(ctx)?;
+
+    // Perform anchored measurement using the reference as template.
+    let mut rec = measure::measure_locus(&seqs, Some(ref_seq), &hits, measure_params);
+    rec.barcode = task.barcode.clone();
+    rec.primer = task.primer.clone();
+
+    // Generate FlankRows from the measurement, setting flank_source to "reference".
+    let mut rows = Vec::new();
+    for rg in &rec.regions {
+        let st = rg.spec.start;
+        let en = rg.spec.end;
+        if !(st < en && en <= ref_seq.len()) {
+            continue;
+        }
+        let lstart = st.saturating_sub(25);
+        let rend = (en + 25).min(ref_seq.len());
+        let left = ref_seq.get(lstart..st).unwrap_or("");
+        let right = ref_seq.get(en..rend).unwrap_or("");
+        if left.len() < 8 || right.len() < 8 {
+            continue;
+        }
+        let mut row = flank::FlankRow::blank(&task.barcode, &task.primer);
+        row.region_id = format!("{}_l{}", task.primer, rg.spec.idx);
+        row.left_flank = left.to_string();
+        row.right_flank = right.to_string();
+        row.span = rg.spec.span.to_string();
+        row.unit = rg.spec.unit.to_string();
+        row.motif = rg.spec.motifs.clone();
+        row.n_reads = rec.n_reads.to_string();
+        row.flank_source = "reference".to_string();
+        rows.push(row);
+    }
+
     Ok((rec, rows))
 }
 

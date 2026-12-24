@@ -18,6 +18,9 @@ pub enum FlankDiscovery {
     #[value(name = "prod_catalog_v1")]
     #[default]
     ProdCatalogV1,
+    /// Reference-anchored SSR region discovery from an external reference amplicon FASTA.
+    #[value(name = "reference_anchored")]
+    ReferenceAnchored,
 }
 
 /// Measurement mode for `--flank-discovery prod_catalog_v1` (PRD-03).
@@ -99,6 +102,10 @@ pub struct Cli {
     /// SSR flank discovery strategy (default: prod_catalog_v1).
     #[arg(long, value_enum, default_value_t = FlankDiscovery::ProdCatalogV1)]
     pub flank_discovery: FlankDiscovery,
+
+    /// Path to reference amplicon FASTA for `--flank-discovery reference_anchored`.
+    #[arg(long, value_name = "FILE")]
+    pub reference_fasta: Option<PathBuf>,
 
     /// Measurement mode for `--flank-discovery prod_catalog_v1` (default: tract).
     #[arg(long, value_enum, default_value_t = CatalogMeasureMode::Tract)]
@@ -239,6 +246,12 @@ impl Cli {
         }
         if self.primer_cluster_min_reads == 0 {
             bail!("invalid --primer-cluster-min-reads: 0 (must be >= 1)");
+        }
+        if self.flank_discovery == FlankDiscovery::ReferenceAnchored && self.reference_fasta.is_none() {
+            bail!("reference_anchored requires --reference-fasta");
+        }
+        if self.reference_fasta.is_some() && self.flank_discovery != FlankDiscovery::ReferenceAnchored {
+            bail!("--reference-fasta is only valid with --flank-discovery reference_anchored");
         }
         for (name, value) in [
             (
@@ -517,6 +530,65 @@ mod tests {
         ])
         .unwrap();
         assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn reference_anchored_requires_reference_fasta() {
+        let missing = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_anchored",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(missing.flank_discovery, FlankDiscovery::ReferenceAnchored);
+        assert!(missing.reference_fasta.is_none());
+        assert!(missing.validate().is_err());
+    }
+
+    #[test]
+    fn reference_fasta_only_valid_with_reference_anchored() {
+        for strategy in ["template_ssr", "cluster_consensus", "prod_catalog_v1"] {
+            let bad = Cli::try_parse_from([
+                "ssrgt",
+                "-p",
+                "primers.csv",
+                "-o",
+                "out",
+                "--flank-discovery",
+                strategy,
+                "--reference-fasta",
+                "ref.fasta",
+                "in.fastq",
+            ])
+            .unwrap();
+            assert!(bad.reference_fasta.is_some());
+            assert!(bad.validate().is_err(), "--reference-fasta with {strategy} should fail");
+        }
+    }
+
+    #[test]
+    fn reference_anchored_with_fasta_passes_validation() {
+        let ok = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_anchored",
+            "--reference-fasta",
+            "ref.fasta",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(ok.flank_discovery, FlankDiscovery::ReferenceAnchored);
+        assert_eq!(ok.reference_fasta, Some(PathBuf::from("ref.fasta")));
+        assert!(ok.validate().is_ok());
     }
 
     #[test]

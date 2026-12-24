@@ -70,6 +70,7 @@ fn base_cli(primers: PathBuf, out_dir: PathBuf, input_dir: PathBuf) -> Cli {
         out_dir,
         force: false,
         diagnostics: None,
+        reference_fasta: None,
         flank_discovery: FlankDiscovery::ClusterConsensus,
         catalog_measure_mode: CatalogMeasureMode::Tract,
         catalog_gate: CatalogGate::Shadow,
