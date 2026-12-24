@@ -25,7 +25,7 @@ impl Default for MeasureParams {
             merge_gap: 12,
             anchor_len: 24,
             min_anchor: 8,
-            min_ssr_len: 6,
+            min_ssr_len: 4,
             pad: 6,
             repeat_normalize: true,
             normalize_cfg: NormalizeConfig::default(),
