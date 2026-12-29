@@ -111,6 +111,8 @@ pub fn run(cli: &Cli) -> Result<()> {
     let measure_params = MeasureParams {
         repeat_normalize: cli.repeat_normalize,
         merge_gap: cli.hit_merge_gap,
+        split_ssr_regions: cli.split_ssr_regions,
+        disjoint_ssr_regions: cli.disjoint_ssr_regions,
         ..MeasureParams::default()
     };
 
@@ -208,6 +210,8 @@ pub fn run(cli: &Cli) -> Result<()> {
         modal_guard: cli.modal_guard,
         modal_margin_per_read: cli.modal_margin_per_read,
         het_mode_guard: cli.het_refine,
+        broad_allele_center: cli.broad_allele_center,
+        broad_allele_center_min_span_units: cli.broad_allele_center_min_span_units,
         adj_minor_longer: if cli.het_refine { 0.25 } else { 0.40 },
         dlln_adj: Some(if cli.het_refine { 0.39 } else { 0.40 }),
         region_min_support_frac: if reference_mode { 0.05 } else { 0.0 },

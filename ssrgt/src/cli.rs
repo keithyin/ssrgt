@@ -152,6 +152,18 @@ pub struct Cli {
     #[arg(long, value_name = "USIZE", default_value_t = crate::flank::HIT_MERGE_GAP)]
     pub hit_merge_gap: usize,
 
+    /// For `reference_aligned` only: emit each resolved SSR hit as an
+    /// independent region even when hits touch or overlap, instead of merging
+    /// them into one compound region (default: false).
+    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    pub split_ssr_regions: bool,
+
+    /// For `reference_aligned` with `--split-ssr-regions true`: decompose each
+    /// SSR hit group into a canonical non-overlapping pure-motif tiling
+    /// instead of emitting overlapping hit intervals (default: false).
+    #[arg(long, value_name = "BOOL", default_value_t = false, action = clap::ArgAction::Set)]
+    pub disjoint_ssr_regions: bool,
+
     /// Hom-region modal fallback guard for `--flank-discovery template_ssr` (default:
     /// on; set false to disable). When the ML best-hom allele differs from the
     /// observed histogram mode and either the mode allele lies beyond panel
@@ -174,6 +186,17 @@ pub struct Cli {
     /// allele, and set the adjacent dlln threshold to 0.39.
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub het_refine: bool,
+
+    /// Center broad multi-peak het allele clusters on the repeat-grid cluster
+    /// weighted median (default: on). Replaces single-peak point estimates
+    /// for wide slippage ladders; disable for legacy behaviour.
+    #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
+    pub broad_allele_center: bool,
+
+    /// Minimum cluster span in repeat units for broad-allele center
+    /// refinement (default: 4.0).
+    #[arg(long, value_name = "F64", default_value_t = 4.0)]
+    pub broad_allele_center_min_span_units: f64,
 
     /// Enable primer mismatch-cluster consensus identification and
     /// paralog/off-target routing between amplicut and SSR measurement
@@ -256,6 +279,14 @@ impl Cli {
                 self.modal_margin_per_read
             );
         }
+        if !self.broad_allele_center_min_span_units.is_finite()
+            || self.broad_allele_center_min_span_units <= 0.0
+        {
+            bail!(
+                "invalid --broad-allele-center-min-span-units: {} (must be finite and > 0)",
+                self.broad_allele_center_min_span_units
+            );
+        }
         if self.primer_cluster_min_reads == 0 {
             bail!("invalid --primer-cluster-min-reads: 0 (must be >= 1)");
         }
@@ -278,6 +309,15 @@ impl Cli {
             bail!(
                 "--reference-fasta is only valid with --flank-discovery reference_anchored or reference_aligned"
             );
+        }
+        if self.split_ssr_regions && self.flank_discovery != FlankDiscovery::ReferenceAligned {
+            bail!("--split-ssr-regions is only valid with --flank-discovery reference_aligned");
+        }
+        if self.disjoint_ssr_regions && self.flank_discovery != FlankDiscovery::ReferenceAligned {
+            bail!("--disjoint-ssr-regions is only valid with --flank-discovery reference_aligned");
+        }
+        if self.disjoint_ssr_regions && !self.split_ssr_regions {
+            bail!("--disjoint-ssr-regions requires --split-ssr-regions true");
         }
         for (name, value) in [
             (
@@ -657,6 +697,108 @@ mod tests {
         assert_eq!(ok.flank_discovery, FlankDiscovery::ReferenceAligned);
         assert_eq!(ok.reference_fasta, Some(PathBuf::from("ref.fasta")));
         assert!(ok.validate().is_ok());
+    }
+
+    #[test]
+    fn split_ssr_regions_flag_defaults_off_and_requires_reference_aligned() {
+        let def = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_aligned",
+            "--reference-fasta",
+            "ref.fasta",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(!def.split_ssr_regions);
+        assert!(def.validate().is_ok());
+
+        let on = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_aligned",
+            "--reference-fasta",
+            "ref.fasta",
+            "--split-ssr-regions",
+            "true",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(on.split_ssr_regions);
+        assert!(on.validate().is_ok());
+
+        let wrong = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "template_ssr",
+            "--split-ssr-regions",
+            "true",
+            "in.fastq",
+        ])
+        .unwrap();
+        let err = wrong.validate().unwrap_err().to_string();
+        assert!(
+            err.contains(
+                "--split-ssr-regions is only valid with --flank-discovery reference_aligned"
+            ),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn disjoint_ssr_regions_flag_requires_split_and_reference_aligned() {
+        let def = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_aligned",
+            "--reference-fasta",
+            "ref.fasta",
+            "--split-ssr-regions",
+            "true",
+            "--disjoint-ssr-regions",
+            "true",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert!(def.disjoint_ssr_regions);
+        assert!(def.validate().is_ok());
+
+        let no_split = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_aligned",
+            "--reference-fasta",
+            "ref.fasta",
+            "--disjoint-ssr-regions",
+            "true",
+            "in.fastq",
+        ])
+        .unwrap();
+        let err = no_split.validate().unwrap_err().to_string();
+        assert!(
+            err.contains("--disjoint-ssr-regions requires --split-ssr-regions true"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

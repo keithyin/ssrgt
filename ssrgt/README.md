@@ -43,6 +43,20 @@ ssrgt -p primers.csv -o out_dir --het-refine true input.fastq
   boundary normalization (default `true`). Applies to both `template_ssr` and
   `cluster_consensus`. Use `--repeat-normalize false` to reproduce stage-1 anchor
   counts.
+- `--split-ssr-regions <BOOL>`: for `reference_aligned` only (default
+  `false`). When `true`, each resolved SSR hit is emitted as an independent
+  region even when hits touch or overlap (e.g. with `--hit-merge-gap 0`, no
+  compound `motif1;motif2` region is formed); each region keeps its own repeat
+  unit, so projection measurement and the panel error kernel are applied per
+  region. The group-level "at least one constituent has >= 3 copies" filter is
+  unchanged. Rejected for other flank-discovery strategies.
+- `--disjoint-ssr-regions <BOOL>`: for `reference_aligned` with
+  `--split-ssr-regions true` (default `false`). When `true`, each retained SSR
+  hit group is decomposed into a canonical non-overlapping tiling of
+  phase-aligned pure-motif subsegments by dynamic programming (maximizing
+  covered reference bp). Every emitted region keeps its own motif/unit and no
+  reference base belongs to two regions; short phase residuals that cannot be
+  tiled remain non-SSR spacers. Requires `--split-ssr-regions true`.
 - `--modal-guard <BOOL>` / `--modal-margin-per-read <F64>`: hom-region modal
   fallback guard (default `true`, threshold `0.05` nats/read); see the section
   below. Applies to both `template_ssr` and `cluster_consensus`.
@@ -184,6 +198,13 @@ flank-discovery strategies, gated by `--het-refine true` (default `true`;
   whose minor allele is *longer* than the major allele (cannot be PCR stutter
   of the major), relax the adjacent minor-fraction cutoff. Shorter minor
   alleles keep the stricter 0.40 cutoff.
+- Broad allele cluster center refinement (`--broad-allele-center`, default
+  `true`; `--broad-allele-center-min-span-units`, default `4.0`): for het calls,
+  when a selected allele's repeat-grid length cluster spans at least the
+  configured number of repeat units, replace that allele with the
+  support-weighted median of the cluster on the repeat grid and refit the pair
+  EM. This centers wide slippage ladders (e.g. long AG repeats at the panel
+  edge) instead of picking a single support-mode peak.
 
 ## Primer mismatch-cluster consensus identification and routing
 

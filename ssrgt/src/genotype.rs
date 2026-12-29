@@ -34,6 +34,14 @@ pub struct GenotypeOpts {
     /// Adjacent-allele minor-fraction threshold when the minor allele is
     /// longer than the major allele (cannot be PCR stutter of the major).
     pub adj_minor_longer: f64,
+    /// Broad multi-peak het allele cluster center refinement: when a selected
+    /// het allele's repeat-grid length cluster spans at least
+    /// `broad_allele_center_min_span_units` repeat units, replace it with the
+    /// cluster support-weighted median (on the repeat grid), then refit EM.
+    pub broad_allele_center: bool,
+    /// Minimum cluster span (in repeat units) for broad-allele center
+    /// refinement.
+    pub broad_allele_center_min_span_units: f64,
     /// Minimum fraction of locus reads a multi-region sub-region must have
     /// successfully measured to contribute to the merged genotype.
     /// Zero disables support gating (legacy behaviour).
@@ -61,6 +69,8 @@ impl Default for GenotypeOpts {
             het_mode_guard: false,
             het_mode_margin_per_read: 0.10,
             adj_minor_longer: 0.40,
+            broad_allele_center: false,
+            broad_allele_center_min_span_units: 4.0,
             region_min_support_frac: 0.0,
             region_min_support_reads: 0,
         }
@@ -173,10 +183,67 @@ fn panel_support_override(ml_in_panel: bool, mode_in_panel: bool, margin_per_rea
         || (!ml_in_panel && !mode_in_panel && margin_per_read <= PANEL_TIE_MARGIN_PER_READ)
 }
 
+/// Support-weighted median (on the repeat grid) of the connected observed
+/// length cluster containing `allele`, or `None` when the cluster is not a
+/// broad ladder (span below `min_span_units * unit`), is off-grid, or
+/// contains the other het allele.
+fn broad_cluster_center(
+    trimmed: &BTreeMap<i32, u64>,
+    allele: i32,
+    other: i32,
+    unit: usize,
+    span: usize,
+    min_span_units: f64,
+) -> Option<i32> {
+    if unit == 0 || !min_span_units.is_finite() || min_span_units <= 0.0 {
+        return None;
+    }
+    let unit_i = unit as i32;
+    let span_i = span as i32;
+    let on_grid = |l: i32| (l - span_i).rem_euclid(unit_i) == 0;
+    if !on_grid(allele) {
+        return None;
+    }
+    let keys: Vec<i32> = trimmed.keys().copied().filter(|&l| on_grid(l)).collect();
+    let pos = keys.iter().position(|&l| l == allele)?;
+    let (mut lo, mut hi) = (pos, pos);
+    while lo > 0 && keys[lo] - keys[lo - 1] <= unit_i {
+        lo -= 1;
+    }
+    while hi + 1 < keys.len() && keys[hi + 1] - keys[hi] <= unit_i {
+        hi += 1;
+    }
+    let members = &keys[lo..=hi];
+    if members.contains(&other) {
+        return None;
+    }
+    let width = members.last()? - members.first()?;
+    if (width as f64) < min_span_units * unit as f64 {
+        return None;
+    }
+    let total: u64 = members.iter().map(|l| trimmed[l]).sum();
+    if total == 0 {
+        return None;
+    }
+    let mut acc = 0u64;
+    let mut center = *members.last()?;
+    for &l in members {
+        acc += trimmed[&l];
+        if acc.saturating_mul(2) >= total {
+            center = l;
+            break;
+        }
+    }
+    if center != allele && center != other && trimmed.get(&center).copied().unwrap_or(0) == 0 {
+        return None;
+    }
+    Some(center)
+}
+
 pub fn call_region(
     counts: &BTreeMap<i32, u64>,
     unit: usize,
-    _span: usize,
+    span: usize,
     bank: &GenericBank,
     opts: &GenotypeOpts,
 ) -> RegionCall {
@@ -427,6 +494,74 @@ pub fn call_region(
                 ll2 += ci * logaddexp(lw + lp[i][0], l1w + lp[i][1]);
             }
             if (best_het_ll - ll2) / n <= opts.het_mode_margin_per_read {
+                a_val = na;
+                b_val = nb;
+                best_het_ll = ll2;
+                wb = w2;
+                snapped_pair = Some(lp.into_iter().map(|r| [r[0], r[1]]).collect());
+            }
+        }
+    }
+
+    // Broad multi-peak allele cluster center refinement. Long repeat alleles
+    // produce a slippage ladder; replace the selected point estimate with the
+    // support-weighted median of the allele's repeat-grid cluster when the
+    // cluster is a broad ladder, then refit the pair EM.
+    if opts.broad_allele_center && unit > 0 && a_val != b_val {
+        let old_a = a_val;
+        let old_b = b_val;
+        let mut ca = a_val;
+        let mut cb = b_val;
+        if let Some(c) = broad_cluster_center(
+            &trimmed,
+            old_a,
+            old_b,
+            unit,
+            span,
+            opts.broad_allele_center_min_span_units,
+        ) {
+            ca = c;
+        }
+        if let Some(c) = broad_cluster_center(
+            &trimmed,
+            old_b,
+            old_a,
+            unit,
+            span,
+            opts.broad_allele_center_min_span_units,
+        ) {
+            cb = c;
+        }
+        if ca != old_a || cb != old_b {
+            let na = ca.min(cb);
+            let nb = ca.max(cb);
+            if na != nb {
+                let pair_cands = [na, nb];
+                let lp = bank.kernel_matrix(unit, &obs_f64, &pair_cands);
+                let mut w2 = 0.5f64;
+                for _ in 0..opts.em_iter {
+                    let lw = w2.ln();
+                    let l1w = (-w2).ln_1p();
+                    let mut num = 0.0f64;
+                    for (i, &ci) in cnt.iter().enumerate() {
+                        let a = lw + lp[i][0];
+                        let b = l1w + lp[i][1];
+                        let lm = logaddexp(a, b);
+                        num += ci * (a - lm).exp();
+                    }
+                    let wn = (num / n).clamp(0.01, 0.99);
+                    let d = (wn - w2).abs();
+                    w2 = wn;
+                    if d < 1e-5 {
+                        break;
+                    }
+                }
+                let lw = w2.ln();
+                let l1w = (-w2).ln_1p();
+                let mut ll2 = 0.0f64;
+                for (i, &ci) in cnt.iter().enumerate() {
+                    ll2 += ci * logaddexp(lw + lp[i][0], l1w + lp[i][1]);
+                }
                 a_val = na;
                 b_val = nb;
                 best_het_ll = ll2;
@@ -1295,6 +1430,72 @@ mod tests {
         let rc = call_region(&counts, 2, 54, &bank, &on);
         assert_eq!(rc.zygosity, Zygosity::Het);
         assert_eq!(rc.alleles, Some(vec![34, 52]));
+    }
+
+    #[test]
+    fn broad_allele_center_uses_repeat_grid_cluster_median() {
+        let bank = GenericBank::embedded();
+        // S19 PM05 R1 (unit=2, span=26): 1208 and 1213 both call the short
+        // allele 20 and a broad long-AG slippage ladder. The cluster median
+        // on the repeat grid is 50 in both runs, replacing the support-mode
+        // upward snap to 52 in the 1213 run.
+        let run1 = BTreeMap::from([
+            (18, 7u64),
+            (20, 128),
+            (22, 1),
+            (26, 1),
+            (40, 1),
+            (44, 3),
+            (46, 5),
+            (47, 1),
+            (48, 19),
+            (50, 43),
+            (51, 4),
+            (52, 44),
+            (54, 7),
+        ]);
+        let run2 = BTreeMap::from([
+            (18, 10u64),
+            (20, 289),
+            (21, 1),
+            (22, 2),
+            (26, 2),
+            (42, 3),
+            (44, 7),
+            (46, 12),
+            (47, 1),
+            (48, 31),
+            (49, 1),
+            (50, 63),
+            (51, 2),
+            (52, 107),
+            (53, 1),
+            (54, 5),
+        ]);
+        let on = GenotypeOpts {
+            modal_margin_per_read: 0.01,
+            het_mode_guard: true,
+            het_mode_margin_per_read: 0.10,
+            dlln_adj: Some(0.39),
+            adj_minor_longer: 0.25,
+            broad_allele_center: true,
+            broad_allele_center_min_span_units: 4.0,
+            ..GenotypeOpts::default()
+        };
+        let rc1 = call_region(&run1, 2, 26, &bank, &on);
+        assert_eq!(rc1.zygosity, Zygosity::Het);
+        assert_eq!(rc1.alleles, Some(vec![20, 50]));
+        let rc2 = call_region(&run2, 2, 26, &bank, &on);
+        assert_eq!(rc2.zygosity, Zygosity::Het);
+        assert_eq!(rc2.alleles, Some(vec![20, 50]));
+
+        let off = GenotypeOpts {
+            broad_allele_center: false,
+            ..on
+        };
+        let rc2_off = call_region(&run2, 2, 26, &bank, &off);
+        assert_eq!(rc2_off.zygosity, Zygosity::Het);
+        assert_eq!(rc2_off.alleles, Some(vec![20, 52]));
     }
 
     #[test]

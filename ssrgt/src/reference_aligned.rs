@@ -32,6 +32,19 @@ use crate::ref_align::{
 ///    `unit = min(unit)`, `motifs` = deduplicated `motif x reps` tokens in
 ///    `(start, unit, reps desc)` order. No anchor-length or neighbour-based
 ///    dropping, and no anchor-space merging is applied.
+/// 5. When `params.split_ssr_regions` is set, step 3's group-level
+///    significance gate is kept, but each constituent hit of a retained group
+///    becomes its own single-hit [`RegionSpec`] (own `start`/`end`/`unit`/
+///    `motif`) instead of one compound region, so touching or overlapping
+///    hits are measured and genotyped independently with their own error
+///    kernel unit.
+/// 6. When both `params.split_ssr_regions` and `params.disjoint_ssr_regions`
+///    are set, each retained group is instead decomposed into a canonical
+///    non-overlapping tiling of phase-aligned pure-motif subsegments (dynamic
+///    programming maximizing covered reference bp). Each emitted region keeps
+///    its own motif and repeat unit, and no reference base is covered by two
+///    regions. Short phase residuals that cannot be tiled are left as
+///    non-SSR spacers.
 ///
 /// Emitted specs carry no anchors (`left_anchor`/`right_anchor` empty,
 /// `AnchorMode::Anchor`, zero pads/offsets) because measurement uses alignment
@@ -42,32 +55,199 @@ pub fn build_reference_aligned_cores(
     hits: &[SsrHit],
     params: &MeasureParams,
 ) -> Vec<RegionSpec> {
-    let _ = template;
     let selected = resolve_nonoverlapping_hits(hits);
     let mut groups = group_hits_aligned(&selected, params.merge_gap);
     // Group-level significance: require max constituent reps >= 3.
     groups.retain(|g| g.iter().any(|h| h.reps >= 3));
-    groups
-        .iter()
+    // With `split_ssr_regions`, keep the same group-level significance gate
+    // but emit every constituent hit as its own region instead of one
+    // compound region. With `disjoint_ssr_regions`, replace overlapping hit
+    // intervals by a canonical non-overlapping pure-motif tiling.
+    let cores: Vec<(usize, usize, String, usize)> =
+        if params.split_ssr_regions && params.disjoint_ssr_regions {
+            groups
+                .iter()
+                .flat_map(|g| disjoint_group_cores(template, g))
+                .collect()
+        } else {
+            let regions: Vec<Vec<&SsrHit>> = if params.split_ssr_regions {
+                groups
+                    .into_iter()
+                    .flat_map(|g| g.into_iter().map(|h| vec![h]))
+                    .collect()
+            } else {
+                groups
+            };
+            regions.iter().map(|g| group_to_core_aligned(g)).collect()
+        };
+    cores
+        .into_iter()
         .enumerate()
-        .map(|(idx, g)| {
-            let (start, end, motifs, unit) = group_to_core_aligned(g);
-            RegionSpec {
-                idx,
-                start,
-                end,
-                span: end.saturating_sub(start),
-                motifs,
-                unit,
-                left_anchor: String::new(),
-                right_anchor: String::new(),
-                left_mode: AnchorMode::Anchor,
-                right_mode: AnchorMode::Anchor,
-                pad_l: 0,
-                pad_r: 0,
-                l_start_t: 0,
-                r_start_t: 0,
+        .map(|(idx, (start, end, motifs, unit))| RegionSpec {
+            idx,
+            start,
+            end,
+            span: end.saturating_sub(start),
+            motifs,
+            unit,
+            left_anchor: String::new(),
+            right_anchor: String::new(),
+            left_mode: AnchorMode::Anchor,
+            right_mode: AnchorMode::Anchor,
+            pad_l: 0,
+            pad_r: 0,
+            l_start_t: 0,
+            r_start_t: 0,
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+struct TileSegment {
+    start: usize,
+    end: usize,
+    motif: String,
+    unit: usize,
+    copies: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct TileScore {
+    covered: usize,
+    good_bp: usize,
+    neg_segments: i64,
+    unit_sum: usize,
+}
+
+/// Canonical non-overlapping tiling for one SSR hit group.
+///
+/// Candidate segments are phase-aligned sub-intervals of the group's hits
+/// whose reference sequence is exactly an integer number of motif copies.
+/// Dynamic programming picks a disjoint subset maximizing, in order:
+/// covered bp, bp in segments with >= 2 copies, fewer segments, larger unit
+/// sum. Uncovered positions remain non-SSR spacers.
+fn disjoint_group_cores(template: &str, group: &[&SsrHit]) -> Vec<(usize, usize, String, usize)> {
+    if group.is_empty() {
+        return Vec::new();
+    }
+    let lo = group.iter().map(|h| h.start).min().unwrap_or(0);
+    let hi = group.iter().map(|h| h.end).max().unwrap_or(0);
+    if hi <= lo || hi > template.len() {
+        return vec![group_to_core_aligned(group)];
+    }
+    let mut segs: Vec<TileSegment> = Vec::new();
+    for h in group {
+        if h.unit == 0 || h.end <= h.start || h.end > template.len() {
+            continue;
+        }
+        let mut a = h.start;
+        while a + h.unit <= h.end {
+            let mut b = a + h.unit;
+            while b <= h.end {
+                let copies = (b - a) / h.unit;
+                if let Some(sub) = template.get(a..b) {
+                    if sub == h.motif.repeat(copies) {
+                        segs.push(TileSegment {
+                            start: a,
+                            end: b,
+                            motif: h.motif.clone(),
+                            unit: h.unit,
+                            copies,
+                        });
+                    }
+                }
+                b += h.unit;
             }
+            a += h.unit;
+        }
+    }
+    if segs.is_empty() {
+        // Defensive fallback for manually supplied hits that do not match
+        // the template: preserve the legacy compound group.
+        return vec![group_to_core_aligned(group)];
+    }
+    segs.sort_by(|a, b| {
+        (a.start, a.end, a.unit, a.motif.as_str(), a.copies).cmp(&(
+            b.start,
+            b.end,
+            b.unit,
+            b.motif.as_str(),
+            b.copies,
+        ))
+    });
+    segs.dedup_by(|a, b| {
+        a.start == b.start
+            && a.end == b.end
+            && a.unit == b.unit
+            && a.motif == b.motif
+            && a.copies == b.copies
+    });
+
+    let n = hi - lo;
+    let mut segs_at: Vec<Vec<usize>> = vec![Vec::new(); n + 1];
+    for (si, seg) in segs.iter().enumerate() {
+        segs_at[seg.start - lo].push(si);
+    }
+    let zero = TileScore {
+        covered: 0,
+        good_bp: 0,
+        neg_segments: 0,
+        unit_sum: 0,
+    };
+    let mut dp: Vec<Option<TileScore>> = vec![None; n + 1];
+    let mut choice: Vec<Option<(usize, Option<usize>)>> = vec![None; n + 1];
+    dp[0] = Some(zero);
+    for p in 0..=n {
+        let Some(cur) = dp[p] else {
+            continue;
+        };
+        if p < n {
+            let better = dp[p + 1].is_none_or(|old| cur > old);
+            if better {
+                dp[p + 1] = Some(cur);
+                choice[p + 1] = Some((p, None));
+            }
+        }
+        for &si in &segs_at[p] {
+            let seg = &segs[si];
+            let len = seg.end - seg.start;
+            let cand = TileScore {
+                covered: cur.covered + len,
+                good_bp: cur.good_bp + if seg.copies >= 2 { len } else { 0 },
+                neg_segments: cur.neg_segments - 1,
+                unit_sum: cur.unit_sum + seg.unit,
+            };
+            let q = seg.end - lo;
+            let better = dp[q].is_none_or(|old| cand > old);
+            if better {
+                dp[q] = Some(cand);
+                choice[q] = Some((p, Some(si)));
+            }
+        }
+    }
+    let mut picked: Vec<TileSegment> = Vec::new();
+    let mut p = n;
+    while p > 0 {
+        match choice[p] {
+            Some((prev, seg)) => {
+                if let Some(si) = seg {
+                    picked.push(segs[si].clone());
+                }
+                p = prev;
+            }
+            None => break,
+        }
+    }
+    picked.reverse();
+    picked
+        .into_iter()
+        .map(|seg| {
+            (
+                seg.start,
+                seg.end,
+                format!("{}x{}", seg.motif, seg.copies),
+                seg.unit,
+            )
         })
         .collect()
 }
@@ -498,6 +678,260 @@ mod tests {
             specs.is_empty(),
             "all 2-copy hits must be dropped: {specs:?}"
         );
+    }
+
+    #[test]
+    fn split_ssr_regions_emits_touching_hits_independently() {
+        let mut template = String::new();
+        template.push_str("GCTAGCTTACGGATTACAGCTTAGCGGCCA");
+        let c1 = template.len();
+        template.push_str("GAGAGAGA"); // GAGAx2 (8bp)
+        template.push_str("AGAGAG"); // AGx3 (6bp), touching at c1 + 8
+        let hits = vec![
+            hit(c1, c1 + 8, "GAGA", 4, 2),
+            hit(c1 + 8, c1 + 14, "AG", 2, 3),
+        ];
+
+        let merged_params = MeasureParams::default();
+        let merged = build_reference_aligned_cores(&template, &hits, &merged_params);
+        assert_eq!(merged.len(), 1, "default stays compound: {merged:?}");
+        assert_eq!(merged[0].motifs, "GAGAx2;AGx3");
+
+        let split_params = MeasureParams {
+            split_ssr_regions: true,
+            ..MeasureParams::default()
+        };
+        let specs = build_reference_aligned_cores(&template, &hits, &split_params);
+        assert_eq!(specs.len(), 2, "specs={specs:?}");
+        assert_eq!(
+            (
+                specs[0].start,
+                specs[0].end,
+                specs[0].unit,
+                specs[0].motifs.as_str()
+            ),
+            (c1, c1 + 8, 4, "GAGAx2")
+        );
+        assert_eq!(
+            (
+                specs[1].start,
+                specs[1].end,
+                specs[1].unit,
+                specs[1].motifs.as_str()
+            ),
+            (c1 + 8, c1 + 14, 2, "AGx3")
+        );
+    }
+
+    #[test]
+    fn split_ssr_regions_emits_overlapping_periods_independently() {
+        let left = "GCTAGCTTACGGATTACAGCTTAGCGGCCA";
+        let right = "GTCAGTTGCAATGCCAGGATCAGCTTGACC";
+        let template = format!("{left}TCTCTGTCTGTCTG{right}");
+        let off = left.len();
+        let hits = vec![
+            hit(off, off + 4, "TC", 2, 2),
+            hit(off + 2, off + 14, "TCTG", 4, 3),
+        ];
+
+        let split_params = MeasureParams {
+            split_ssr_regions: true,
+            ..MeasureParams::default()
+        };
+        let specs = build_reference_aligned_cores(&template, &hits, &split_params);
+        assert_eq!(specs.len(), 2, "specs={specs:?}");
+        assert_eq!(
+            (
+                specs[0].start,
+                specs[0].end,
+                specs[0].span,
+                specs[0].unit,
+                specs[0].motifs.as_str()
+            ),
+            (off, off + 4, 4, 2, "TCx2")
+        );
+        assert_eq!(
+            (
+                specs[1].start,
+                specs[1].end,
+                specs[1].span,
+                specs[1].unit,
+                specs[1].motifs.as_str()
+            ),
+            (off + 2, off + 14, 12, 4, "TCTGx3")
+        );
+
+        let merged_params = MeasureParams::default();
+        let merged = build_reference_aligned_cores(&template, &hits, &merged_params);
+        assert_eq!(merged.len(), 1, "default stays compound: {merged:?}");
+        assert_eq!(merged[0].motifs, "TCx2;TCTGx3");
+        assert_eq!(merged[0].unit, 2);
+        assert_eq!((merged[0].start, merged[0].end), (off, off + 14));
+    }
+
+    #[test]
+    fn split_ssr_regions_keeps_group_level_significance_gate() {
+        let template =
+            "GCTAGCTTACGGATTACAGCTTAGCGGCCATCTCTGTCTGTCTGGTCAGTTGCAATGCCAGGATCAGCTTGACCTCTCT";
+        let pair = template.find("TCTCTGTCTGTCTG").unwrap();
+        let isolated_two = template.rfind("TCTCT").unwrap();
+        let hits = vec![
+            hit(pair, pair + 4, "TC", 2, 2),
+            hit(pair + 2, pair + 14, "TCTG", 4, 3),
+            hit(isolated_two, isolated_two + 4, "TC", 2, 2),
+        ];
+        let params = MeasureParams {
+            split_ssr_regions: true,
+            ..MeasureParams::default()
+        };
+        let specs = build_reference_aligned_cores(template, &hits, &params);
+        assert_eq!(specs.len(), 2, "specs={specs:?}");
+        assert_eq!(specs[0].motifs, "TCx2");
+        assert_eq!(specs[1].motifs, "TCTGx3");
+    }
+
+    #[test]
+    fn disjoint_ssr_regions_tiles_overlapping_periods_without_double_counting() {
+        let left = "GCTAGCTTACGGATTACAGCTTAGCGGCCA";
+        let right = "GTCAGTTGCAATGCCAGGATCAGCTTGACC";
+        let template = format!("{left}ACACACACGACGACG{right}");
+        let off = left.len();
+        let hits = vec![
+            hit(off, off + 8, "AC", 2, 4),
+            hit(off + 6, off + 15, "ACG", 3, 3),
+        ];
+        let params = MeasureParams {
+            split_ssr_regions: true,
+            disjoint_ssr_regions: true,
+            repeat_normalize: false,
+            ..MeasureParams::default()
+        };
+        let specs = build_reference_aligned_cores(&template, &hits, &params);
+        assert_eq!(specs.len(), 2, "specs={specs:?}");
+        assert_eq!(
+            (
+                specs[0].start,
+                specs[0].end,
+                specs[0].span,
+                specs[0].unit,
+                specs[0].motifs.as_str()
+            ),
+            (off, off + 6, 6, 2, "ACx3")
+        );
+        assert_eq!(
+            (
+                specs[1].start,
+                specs[1].end,
+                specs[1].span,
+                specs[1].unit,
+                specs[1].motifs.as_str()
+            ),
+            (off + 6, off + 15, 9, 3, "ACGx3")
+        );
+        assert!(specs[0].end <= specs[1].start, "regions must not overlap");
+
+        // A read deleting one AC is aligned left-of-boundary: only the AC
+        // region loses 2bp; ACG stays 9bp. Total union length is 13.
+        let seqs = vec![format!("{left}ACACACGACGACG{right}")];
+        let m = measure_locus_reference_aligned(
+            &seqs,
+            Some(&template),
+            &hits,
+            &params,
+            &RefAlignConfig::default(),
+        );
+        assert_eq!(m.regions.len(), 2);
+        assert_eq!(m.regions[0].counts_raw.get(&4), Some(&1));
+        assert_eq!(m.regions[1].counts_raw.get(&9), Some(&1));
+        assert_eq!(m.vec_counts.get(&vec![4, 9]), Some(&1));
+    }
+
+    #[test]
+    fn disjoint_ssr_regions_tiles_touching_hits() {
+        let mut template = String::new();
+        template.push_str("GCTAGCTTACGGATTACAGCTTAGCGGCCA");
+        let c1 = template.len();
+        template.push_str("GAGAGAGA");
+        template.push_str("AGAGAG");
+        let hits = vec![
+            hit(c1, c1 + 8, "GAGA", 4, 2),
+            hit(c1 + 8, c1 + 14, "AG", 2, 3),
+        ];
+        let params = MeasureParams {
+            split_ssr_regions: true,
+            disjoint_ssr_regions: true,
+            ..MeasureParams::default()
+        };
+        let specs = build_reference_aligned_cores(&template, &hits, &params);
+        assert_eq!(specs.len(), 2, "specs={specs:?}");
+        assert_eq!(
+            (specs[0].start, specs[0].end, specs[0].motifs.as_str()),
+            (c1, c1 + 8, "GAGAx2")
+        );
+        assert_eq!(
+            (specs[1].start, specs[1].end, specs[1].motifs.as_str()),
+            (c1 + 8, c1 + 14, "AGx3")
+        );
+    }
+
+    #[test]
+    fn disjoint_ssr_regions_leaves_unphaseable_gap_as_spacer() {
+        // PM21-like 1bp overlap between CTAAx2 and ACx3: neither motif can
+        // tile the odd-length union, so the 1bp residual stays uncovered.
+        let left = "GCTAGCTTACGGATTACAGCTTAGCGGCCA";
+        let right = "GTCAGTTGCAATGCCAGGATCAGCTTGACC";
+        let template = format!("{left}CTAACTAACACAC{right}");
+        let off = left.len();
+        let hits = vec![
+            hit(off, off + 8, "CTAA", 4, 2),
+            hit(off + 7, off + 13, "AC", 2, 3),
+        ];
+        let params = MeasureParams {
+            split_ssr_regions: true,
+            disjoint_ssr_regions: true,
+            ..MeasureParams::default()
+        };
+        let specs = build_reference_aligned_cores(&template, &hits, &params);
+        assert!(!specs.is_empty());
+        let mut covered = 0usize;
+        for w in specs.windows(2) {
+            assert!(
+                w[0].end <= w[1].start,
+                "regions must be disjoint: {specs:?}"
+            );
+        }
+        for sp in &specs {
+            assert_eq!(sp.span % sp.unit, 0, "region must stay on its unit grid");
+            covered += sp.span;
+        }
+        assert!(covered <= off + 13 - off, "cannot exceed union span");
+        assert_eq!(covered, 12, "expected 1bp spacer: {specs:?}");
+    }
+
+    #[test]
+    fn split_overlapping_regions_are_measured_independently() {
+        let left = "GCTAGCTTACGGATTACAGCTTAGCGGCCA";
+        let right = "GTCAGTTGCAATGCCAGGATCAGCTTGACC";
+        let template = format!("{left}TCTCTGTCTGTCTG{right}");
+        let off = left.len();
+        let hits = vec![
+            hit(off, off + 4, "TC", 2, 2),
+            hit(off + 2, off + 14, "TCTG", 4, 3),
+        ];
+        let params = MeasureParams {
+            split_ssr_regions: true,
+            repeat_normalize: false,
+            ..MeasureParams::default()
+        };
+        let seqs = vec![template.clone()];
+        let m = measure_locus_reference_aligned(&seqs, Some(&template), &hits, &params, &cfg());
+        assert_eq!(m.regions.len(), 2);
+        assert_eq!(m.regions[0].counts_raw.get(&4), Some(&1));
+        assert_eq!(m.regions[1].counts_raw.get(&12), Some(&1));
+        assert_eq!(m.vec_counts.get(&vec![4, 12]), Some(&1));
+        for rg in &m.regions {
+            assert_eq!(rg.n_missing, 0);
+        }
     }
 
     #[test]

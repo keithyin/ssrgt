@@ -16,6 +16,14 @@ pub struct MeasureParams {
     pub pad: usize,
     /// Stage-2 read-level repeat boundary normalization (default on).
     pub repeat_normalize: bool,
+    /// `reference_aligned` only: emit each resolved SSR hit as an independent
+    /// region even when hits touch or overlap, instead of merging them into a
+    /// compound region (default off).
+    pub split_ssr_regions: bool,
+    /// `reference_aligned` + `split_ssr_regions` only: emit a canonical
+    /// non-overlapping pure-motif tiling of each SSR hit group instead of
+    /// independent overlapping hit intervals (default off).
+    pub disjoint_ssr_regions: bool,
     pub normalize_cfg: NormalizeConfig,
 }
 
@@ -28,6 +36,8 @@ impl Default for MeasureParams {
             min_ssr_len: 4,
             pad: 6,
             repeat_normalize: true,
+            split_ssr_regions: false,
+            disjoint_ssr_regions: false,
             normalize_cfg: NormalizeConfig::default(),
         }
     }
@@ -746,6 +756,8 @@ mod tests {
             min_ssr_len: j_u64(&v["min_ssr_len"]) as usize,
             pad: j_u64(&v["pad"]) as usize,
             repeat_normalize: false,
+            split_ssr_regions: false,
+            disjoint_ssr_regions: false,
             normalize_cfg: NormalizeConfig::default(),
         }
     }
