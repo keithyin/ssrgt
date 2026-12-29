@@ -20,7 +20,9 @@ use crate::kernel::GenericBank;
 use crate::measure::{self, MeasureParams};
 use crate::model::{LocusCall, LocusMeasurement};
 use crate::primer_cluster;
+use crate::ref_align::RefAlignConfig;
 use crate::reference;
+use crate::reference_aligned::{build_reference_aligned_cores, measure_locus_reference_aligned};
 use crate::residual::{self, ResidualExplanation};
 use crate::ssr;
 use crate::template::{self, TemplateParams};
@@ -124,14 +126,23 @@ pub fn run(cli: &Cli) -> Result<()> {
         ..CatalogConfig::default()
     };
 
-    let reference_map = if matches!(cli.flank_discovery, FlankDiscovery::ReferenceAnchored) {
-        let path = match cli.reference_fasta.as_deref() {
-            Some(p) => p,
-            None => bail!("reference_anchored flank discovery requires --reference-fasta"),
-        };
-        Some(reference::load_reference_fasta(path)?)
-    } else {
-        None
+    let reference_map = match cli.flank_discovery {
+        FlankDiscovery::ReferenceAnchored | FlankDiscovery::ReferenceAligned => {
+            let path = match cli.reference_fasta.as_deref() {
+                Some(p) => p,
+                None => match cli.flank_discovery {
+                    FlankDiscovery::ReferenceAnchored => {
+                        bail!("reference_anchored flank discovery requires --reference-fasta")
+                    }
+                    FlankDiscovery::ReferenceAligned => {
+                        bail!("reference_aligned flank discovery requires --reference-fasta")
+                    }
+                    _ => unreachable!("reference_map only loads for reference strategies"),
+                },
+            };
+            Some(reference::load_reference_fasta(path)?)
+        }
+        _ => None,
     };
 
     let results: Vec<(
@@ -166,6 +177,13 @@ pub fn run(cli: &Cli) -> Result<()> {
                 cli.residual_explain,
             )
             .map(|(m, f, exps)| (m, f, None, exps)),
+            FlankDiscovery::ReferenceAligned => measure_task_reference_aligned(
+                task,
+                &measure_params,
+                reference_map.as_ref(),
+                cli.residual_explain,
+            )
+            .map(|(m, f, exps)| (m, f, None, exps)),
         })
         .collect::<Result<Vec<_>>>()?;
     let mut flanks: Vec<flank::FlankRow> = Vec::new();
@@ -182,15 +200,18 @@ pub fn run(cli: &Cli) -> Result<()> {
     }
 
     log::info!("calling genotypes");
-    let reference_anchored = matches!(cli.flank_discovery, FlankDiscovery::ReferenceAnchored);
+    let reference_mode = matches!(
+        cli.flank_discovery,
+        FlankDiscovery::ReferenceAnchored | FlankDiscovery::ReferenceAligned
+    );
     let opts = GenotypeOpts {
         modal_guard: cli.modal_guard,
         modal_margin_per_read: cli.modal_margin_per_read,
         het_mode_guard: cli.het_refine,
         adj_minor_longer: if cli.het_refine { 0.25 } else { 0.40 },
         dlln_adj: Some(if cli.het_refine { 0.39 } else { 0.40 }),
-        region_min_support_frac: if reference_anchored { 0.05 } else { 0.0 },
-        region_min_support_reads: if reference_anchored { 5 } else { 0 },
+        region_min_support_frac: if reference_mode { 0.05 } else { 0.0 },
+        region_min_support_reads: if reference_mode { 5 } else { 0 },
         ..GenotypeOpts::default()
     };
     let calls: Vec<LocusCall> = measurements
@@ -520,6 +541,85 @@ fn measure_task_reference_anchored(
         row.span = rg.spec.span.to_string();
         row.unit = rg.spec.unit.to_string();
         row.motif = rg.spec.motifs.clone();
+        row.n_reads = rec.n_reads.to_string();
+        row.flank_source = "reference".to_string();
+        rows.push(row);
+    }
+
+    Ok((rec, rows, explanations))
+}
+
+fn measure_task_reference_aligned(
+    task: &LocusTask,
+    measure_params: &MeasureParams,
+    reference_map: Option<&HashMap<String, String>>,
+    residual_explain: bool,
+) -> Result<(
+    LocusMeasurement,
+    Vec<flank::FlankRow>,
+    Vec<ResidualExplanation>,
+)> {
+    let ctx = || format!("locus barcode={} primer={}", task.barcode, task.primer);
+    let seqs = inputs::read_fastq_seqs(&task.path).with_context(ctx)?;
+
+    // Look up the reference sequence for this task's primer.
+    let ref_seq = reference_map
+        .and_then(|m| m.get(&task.primer))
+        .with_context(|| {
+            format!(
+                "{}: no reference sequence found for primer '{}'",
+                ctx(),
+                task.primer
+            )
+        })?;
+
+    let raw_hits = ssr::find_ssr_hits_raw_v09(ref_seq).with_context(ctx)?;
+    let align_cfg = RefAlignConfig::default();
+
+    // Build read-to-reference alignment core specs (used for flank rows) and
+    // measure the locus with the reference-aligned backend.
+    let cores = build_reference_aligned_cores(ref_seq, &raw_hits, measure_params);
+    let mut rec = measure_locus_reference_aligned(
+        &seqs,
+        Some(ref_seq),
+        &raw_hits,
+        measure_params,
+        &align_cfg,
+    );
+    rec.barcode = task.barcode.clone();
+    rec.primer = task.primer.clone();
+
+    // TODO(integration): wire new-strategy residual explanations once the
+    // reference_aligned residual API is available. For now explanations stay
+    // empty while `--residual-explain true` still writes the (header-only)
+    // residual_explanations.tsv. The old reference_anchored residual path
+    // above is intentionally untouched.
+    let _ = residual_explain;
+    let explanations: Vec<ResidualExplanation> = Vec::new();
+
+    // Generate FlankRows from the reference-aligned cores, setting
+    // flank_source to "reference" (same layout as reference_anchored).
+    let mut rows = Vec::new();
+    for spec in &cores {
+        let st = spec.start;
+        let en = spec.end;
+        if !(st < en && en <= ref_seq.len()) {
+            continue;
+        }
+        let lstart = st.saturating_sub(25);
+        let rend = (en + 25).min(ref_seq.len());
+        let left = ref_seq.get(lstart..st).unwrap_or("");
+        let right = ref_seq.get(en..rend).unwrap_or("");
+        if left.len() < 8 || right.len() < 8 {
+            continue;
+        }
+        let mut row = flank::FlankRow::blank(&task.barcode, &task.primer);
+        row.region_id = format!("{}_l{}", task.primer, spec.idx);
+        row.left_flank = left.to_string();
+        row.right_flank = right.to_string();
+        row.span = spec.span.to_string();
+        row.unit = spec.unit.to_string();
+        row.motif = spec.motifs.clone();
         row.n_reads = rec.n_reads.to_string();
         row.flank_source = "reference".to_string();
         rows.push(row);

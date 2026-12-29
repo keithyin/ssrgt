@@ -10,6 +10,7 @@ license = "MIT"
 [dependencies]
 amplicut = "0.5.0"
 anyhow = "1"
+bio = { version = "4.2.2", default-features = false }
 clap = { version = "4.6", features = ["derive"] }
 env_logger = "0.11"
 hp_tr_finder = { version = "0.12.0", default-features = false }

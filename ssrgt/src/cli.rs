@@ -21,6 +21,9 @@ pub enum FlankDiscovery {
     /// Reference-anchored SSR region discovery from an external reference amplicon FASTA.
     #[value(name = "reference_anchored")]
     ReferenceAnchored,
+    /// Reference-aligned SSR core measurement via read-to-reference alignment.
+    #[value(name = "reference_aligned")]
+    ReferenceAligned,
 }
 
 /// Measurement mode for `--flank-discovery prod_catalog_v1` (PRD-03).
@@ -103,7 +106,8 @@ pub struct Cli {
     #[arg(long, value_enum, default_value_t = FlankDiscovery::ProdCatalogV1)]
     pub flank_discovery: FlankDiscovery,
 
-    /// Path to reference amplicon FASTA for `--flank-discovery reference_anchored`.
+    /// Path to reference amplicon FASTA for `--flank-discovery reference_anchored`
+    /// or `--flank-discovery reference_aligned`.
     #[arg(long, value_name = "FILE")]
     pub reference_fasta: Option<PathBuf>,
 
@@ -129,8 +133,9 @@ pub struct Cli {
     #[arg(long, value_enum, default_value_t = PrimerMode::Auto)]
     pub catalog_primer_mode: PrimerMode,
 
-    /// Stage-2 read-level SSR repeat boundary normalization for both
-    /// flank-discovery strategies (default: on; set false to disable).
+    /// Stage-2 read-level SSR repeat boundary normalization for anchor-based
+    /// strategies (default: on; set false to disable). The alignment-projection
+    /// `reference_aligned` strategy does not rewrite projected core lengths.
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub repeat_normalize: bool,
 
@@ -254,15 +259,25 @@ impl Cli {
         if self.primer_cluster_min_reads == 0 {
             bail!("invalid --primer-cluster-min-reads: 0 (must be >= 1)");
         }
-        if self.flank_discovery == FlankDiscovery::ReferenceAnchored
-            && self.reference_fasta.is_none()
-        {
-            bail!("reference_anchored requires --reference-fasta");
+        let reference_mode = matches!(
+            self.flank_discovery,
+            FlankDiscovery::ReferenceAnchored | FlankDiscovery::ReferenceAligned
+        );
+        if reference_mode && self.reference_fasta.is_none() {
+            match self.flank_discovery {
+                FlankDiscovery::ReferenceAnchored => {
+                    bail!("reference_anchored requires --reference-fasta")
+                }
+                FlankDiscovery::ReferenceAligned => {
+                    bail!("reference_aligned requires --reference-fasta")
+                }
+                _ => unreachable!("reference_mode only matches reference strategies"),
+            }
         }
-        if self.reference_fasta.is_some()
-            && self.flank_discovery != FlankDiscovery::ReferenceAnchored
-        {
-            bail!("--reference-fasta is only valid with --flank-discovery reference_anchored");
+        if self.reference_fasta.is_some() && !reference_mode {
+            bail!(
+                "--reference-fasta is only valid with --flank-discovery reference_anchored or reference_aligned"
+            );
         }
         for (name, value) in [
             (
@@ -601,6 +616,45 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(ok.flank_discovery, FlankDiscovery::ReferenceAnchored);
+        assert_eq!(ok.reference_fasta, Some(PathBuf::from("ref.fasta")));
+        assert!(ok.validate().is_ok());
+    }
+
+    #[test]
+    fn reference_aligned_parses_and_requires_reference_fasta() {
+        let missing = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_aligned",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(missing.flank_discovery, FlankDiscovery::ReferenceAligned);
+        assert!(missing.reference_fasta.is_none());
+        let err = missing.validate().unwrap_err().to_string();
+        assert!(err.contains("reference_aligned requires --reference-fasta"));
+    }
+
+    #[test]
+    fn reference_aligned_with_fasta_passes_validation() {
+        let ok = Cli::try_parse_from([
+            "ssrgt",
+            "-p",
+            "primers.csv",
+            "-o",
+            "out",
+            "--flank-discovery",
+            "reference_aligned",
+            "--reference-fasta",
+            "ref.fasta",
+            "in.fastq",
+        ])
+        .unwrap();
+        assert_eq!(ok.flank_discovery, FlankDiscovery::ReferenceAligned);
         assert_eq!(ok.reference_fasta, Some(PathBuf::from("ref.fasta")));
         assert!(ok.validate().is_ok());
     }
