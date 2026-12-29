@@ -187,9 +187,12 @@ pub struct Cli {
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub het_refine: bool,
 
-    /// Center broad multi-peak het allele clusters on the repeat-grid cluster
-    /// weighted median (default: on). Replaces single-peak point estimates
-    /// for wide slippage ladders; disable for legacy behaviour.
+    /// Center broad multi-peak het allele clusters on a grid-aware cluster
+    /// center (default: on). On-grid alleles use the repeat-grid cluster
+    /// median (grid-snapped mean for deeply bimodal ladders); off-grid alleles
+    /// use the support-anchored observed median, snapped to the repeat grid
+    /// when supported. Replaces single-peak point estimates for wide slippage
+    /// ladders; disable for legacy behaviour.
     #[arg(long, value_name = "BOOL", default_value_t = true, action = clap::ArgAction::Set)]
     pub broad_allele_center: bool,
 

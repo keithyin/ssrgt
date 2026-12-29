@@ -35,9 +35,12 @@ pub struct GenotypeOpts {
     /// longer than the major allele (cannot be PCR stutter of the major).
     pub adj_minor_longer: f64,
     /// Broad multi-peak het allele cluster center refinement: when a selected
-    /// het allele's repeat-grid length cluster spans at least
-    /// `broad_allele_center_min_span_units` repeat units, replace it with the
-    /// cluster support-weighted median (on the repeat grid), then refit EM.
+    /// het allele's length cluster spans at least
+    /// `broad_allele_center_min_span_units` repeat units, replace the single
+    /// peak estimate with a grid-aware cluster center (on-grid: repeat-grid
+    /// median, with a grid-snapped mean for deeply bimodal ladders; off-grid:
+    /// support-anchored observed median, snapped to the grid when supported),
+    /// then refit EM.
     pub broad_allele_center: bool,
     /// Minimum cluster span (in repeat units) for broad-allele center
     /// refinement.
@@ -183,10 +186,30 @@ fn panel_support_override(ml_in_panel: bool, mode_in_panel: bool, margin_per_rea
         || (!ml_in_panel && !mode_in_panel && margin_per_read <= PANEL_TIE_MARGIN_PER_READ)
 }
 
-/// Support-weighted median (on the repeat grid) of the connected observed
-/// length cluster containing `allele`, or `None` when the cluster is not a
-/// broad ladder (span below `min_span_units * unit`), is off-grid, or
-/// contains the other het allele.
+/// Minimum read support (fraction of the locus' trimmed reads) required for a
+/// length to anchor / bridge the observed cluster of an off-grid het allele.
+const BROAD_CLUSTER_EDGE_MIN_FRAC: f64 = 0.01;
+/// Absolute minimum read support for a cluster anchor/bridge length.
+const BROAD_CLUSTER_EDGE_MIN_READS: u64 = 2;
+/// Minimum support for trusting a grid-snapped off-grid center to be a real
+/// allele; below this the observed ladder median is kept as-is.
+const BROAD_CLUSTER_SNAP_MIN_READS: u64 = 4;
+
+/// Support-weighted center of the connected observed length cluster containing
+/// `allele`, or `None` when the cluster is not a broad ladder (span below
+/// `min_span_units * unit`) or contains the other het allele.
+///
+/// On-grid selected alleles keep the repeat-grid median. If the on-grid
+/// cluster is a deeply bimodal ladder (two well-separated modes with a sparse
+/// valley between them), the median can fall inside the valley and flip between
+/// runs; use the support-weighted mean snapped to the repeat grid instead.
+///
+/// Off-grid selected alleles (for example an even-step AG ladder inside an AAG
+/// region) are centred on the median of the observed-length cluster anchored by
+/// well-supported lengths. The result is snapped to the region's repeat grid
+/// only when that grid point has real read support; otherwise the observed
+/// median is kept. Low-support reads must not bridge the ladder into an
+/// unrelated peak or the other het allele.
 fn broad_cluster_center(
     trimmed: &BTreeMap<i32, u64>,
     allele: i32,
@@ -201,22 +224,137 @@ fn broad_cluster_center(
     let unit_i = unit as i32;
     let span_i = span as i32;
     let on_grid = |l: i32| (l - span_i).rem_euclid(unit_i) == 0;
-    if !on_grid(allele) {
+    if on_grid(allele) {
+        let keys: Vec<i32> = trimmed.keys().copied().filter(|&l| on_grid(l)).collect();
+        let pos = keys.iter().position(|&l| l == allele)?;
+        let (mut lo, mut hi) = (pos, pos);
+        while lo > 0 && keys[lo] - keys[lo - 1] <= unit_i {
+            lo -= 1;
+        }
+        while hi + 1 < keys.len() && keys[hi + 1] - keys[hi] <= unit_i {
+            hi += 1;
+        }
+        let members = &keys[lo..=hi];
+        if members.contains(&other) {
+            return None;
+        }
+        let width = members.last()? - members.first()?;
+        if (width as f64) < min_span_units * unit as f64 {
+            return None;
+        }
+        let total: u64 = members.iter().map(|l| trimmed[l]).sum();
+        if total == 0 {
+            return None;
+        }
+        // Deeply bimodal ladder: two well-separated supported modes with a
+        // sparse valley between them. A weighted median can land in that
+        // valley; use the grid-snapped weighted mean to stay stable.
+        if total >= 50 {
+            let p1 = *members
+                .iter()
+                .max_by(|&&a, &&b| {
+                    trimmed[&a]
+                        .cmp(&trimmed[&b])
+                        .then_with(|| b.cmp(&a))
+                })
+                .unwrap();
+            if let Some(&p2) = members
+                .iter()
+                .filter(|&&l| (l - p1).abs() >= 2 * unit_i)
+                .max_by(|&&a, &&b| {
+                    trimmed[&a]
+                        .cmp(&trimmed[&b])
+                        .then_with(|| b.cmp(&a))
+                })
+            {
+                let lo_p = p1.min(p2);
+                let hi_p = p1.max(p2);
+                let valley = members
+                    .iter()
+                    .filter(|&&l| l > lo_p && l < hi_p)
+                    .map(|l| trimmed[l])
+                    .min();
+                if trimmed[&p2] as f64 >= 0.45 * trimmed[&p1] as f64
+                    && valley
+                        .map(|v| v as f64 <= 0.35 * trimmed[&p1].min(trimmed[&p2]) as f64)
+                        .unwrap_or(false)
+                {
+                    let weighted_sum: f64 = members
+                        .iter()
+                        .map(|&l| l as f64 * trimmed[&l] as f64)
+                        .sum();
+                    let mean = weighted_sum / total as f64;
+                    let k = ((mean - span_i as f64) / unit_i as f64).round_ties_even() as i32;
+                    let center = span_i + k * unit_i;
+                    if center != allele
+                        && center != other
+                        && trimmed.get(&center).copied().unwrap_or(0) == 0
+                    {
+                        return None;
+                    }
+                    return Some(center);
+                }
+            }
+        }
+        let mut acc = 0u64;
+        let mut center = *members.last()?;
+        for &l in members {
+            acc += trimmed[&l];
+            if acc.saturating_mul(2) >= total {
+                center = l;
+                break;
+            }
+        }
+        if center != allele && center != other && trimmed.get(&center).copied().unwrap_or(0) == 0 {
+            return None;
+        }
+        return Some(center);
+    }
+
+    // Off-grid selected allele: only the longer allele of the pair is a
+    // slippage-ladder candidate; keep the shorter allele's point estimate.
+    if allele <= other {
         return None;
     }
-    let keys: Vec<i32> = trimmed.keys().copied().filter(|&l| on_grid(l)).collect();
-    let pos = keys.iter().position(|&l| l == allele)?;
-    let (mut lo, mut hi) = (pos, pos);
-    while lo > 0 && keys[lo] - keys[lo - 1] <= unit_i {
-        lo -= 1;
-    }
-    while hi + 1 < keys.len() && keys[hi + 1] - keys[hi] <= unit_i {
-        hi += 1;
-    }
-    let members = &keys[lo..=hi];
-    if members.contains(&other) {
+    let total_all: u64 = trimmed.values().sum();
+    if total_all == 0 || !trimmed.contains_key(&allele) {
         return None;
     }
+    let edge_min = BROAD_CLUSTER_EDGE_MIN_READS
+        .max((BROAD_CLUSTER_EDGE_MIN_FRAC * total_all as f64).ceil() as u64);
+    let mut anchor_keys: Vec<i32> = trimmed
+        .iter()
+        .filter_map(|(&l, &c)| if c >= edge_min { Some(l) } else { None })
+        .collect();
+    if !anchor_keys.contains(&allele) {
+        anchor_keys.push(allele);
+        anchor_keys.sort_unstable();
+    }
+    let pos = anchor_keys.iter().position(|&l| l == allele)?;
+    let (mut alo, mut ahi) = (pos, pos);
+    while alo > 0 && anchor_keys[alo] - anchor_keys[alo - 1] <= unit_i {
+        alo -= 1;
+    }
+    while ahi + 1 < anchor_keys.len() && anchor_keys[ahi + 1] - anchor_keys[ahi] <= unit_i {
+        ahi += 1;
+    }
+    let (anchor_lo, anchor_hi) = (anchor_keys[alo], anchor_keys[ahi]);
+    if other >= anchor_lo && other <= anchor_hi {
+        return None;
+    }
+    // Extend the anchored cluster by at most one repeat unit on each side to
+    // include low-support ladder shoulders without chaining through sparse
+    // bridges to an unrelated peak or the other het allele.
+    let full_lo = anchor_lo - unit_i;
+    let full_hi = anchor_hi + unit_i;
+    if other >= full_lo && other <= full_hi {
+        return None;
+    }
+    let members: Vec<i32> = trimmed
+        .keys()
+        .copied()
+        .filter(|&l| l >= full_lo && l <= full_hi)
+        .collect();
     let width = members.last()? - members.first()?;
     if (width as f64) < min_span_units * unit as f64 {
         return None;
@@ -226,18 +364,30 @@ fn broad_cluster_center(
         return None;
     }
     let mut acc = 0u64;
-    let mut center = *members.last()?;
-    for &l in members {
+    let mut median = *members.last()?;
+    for &l in &members {
         acc += trimmed[&l];
         if acc.saturating_mul(2) >= total {
-            center = l;
+            median = l;
             break;
         }
     }
-    if center != allele && center != other && trimmed.get(&center).copied().unwrap_or(0) == 0 {
-        return None;
+    // Snap to the repeat grid (ties round upward) only if the grid point has
+    // real support; otherwise keep the observed ladder median.
+    let k = ((median - span_i) as f64 / unit_i as f64 + 0.5).floor() as i32;
+    let center = span_i + k * unit_i;
+    if center != other
+        && center >= full_lo
+        && center <= full_hi
+        && trimmed.get(&center).copied().unwrap_or(0)
+            >= BROAD_CLUSTER_SNAP_MIN_READS.max(edge_min)
+    {
+        Some(center)
+    } else if median != other {
+        Some(median)
+    } else {
+        None
     }
-    Some(center)
 }
 
 pub fn call_region(
@@ -505,8 +655,8 @@ pub fn call_region(
 
     // Broad multi-peak allele cluster center refinement. Long repeat alleles
     // produce a slippage ladder; replace the selected point estimate with the
-    // support-weighted median of the allele's repeat-grid cluster when the
-    // cluster is a broad ladder, then refit the pair EM.
+    // grid-aware cluster center (see broad_cluster_center) when the cluster is
+    // a broad ladder, then refit the pair EM.
     if opts.broad_allele_center && unit > 0 && a_val != b_val {
         let old_a = a_val;
         let old_b = b_val;
@@ -1433,7 +1583,94 @@ mod tests {
     }
 
     #[test]
-    fn broad_allele_center_uses_repeat_grid_cluster_median() {
+    fn broad_allele_center_handles_off_grid_ladders_and_low_support_bridges() {
+        let bank = GenericBank::embedded();
+        let on = GenotypeOpts {
+            modal_margin_per_read: 0.01,
+            het_mode_guard: true,
+            het_mode_margin_per_read: 0.10,
+            dlln_adj: Some(0.39),
+            adj_minor_longer: 0.25,
+            broad_allele_center: true,
+            broad_allele_center_min_span_units: 4.0,
+            ..GenotypeOpts::default()
+        };
+        // S14 PM31 R0 (unit=3, span=6): even-step AG ladder in an AAG region;
+        // selected 50 (off-grid) vs 48 must both center on 48.
+        let s14_run1 = BTreeMap::from([
+            (6, 7u64), (18, 2), (19, 1), (20, 2), (21, 1), (22, 22), (23, 1),
+            (24, 61), (26, 9), (28, 1), (41, 1), (42, 2), (44, 5), (45, 1),
+            (46, 22), (47, 3), (48, 34), (49, 4), (50, 37), (51, 3), (52, 9),
+            (54, 1),
+        ]);
+        let s14_run2 = BTreeMap::from([
+            (0, 1u64), (6, 10), (7, 2), (16, 1), (18, 3), (20, 29), (21, 3),
+            (22, 57), (23, 2), (24, 176), (26, 23), (28, 2), (32, 1), (35, 1),
+            (38, 3), (40, 1), (42, 10), (43, 1), (44, 24), (45, 1), (46, 55),
+            (47, 3), (48, 103), (49, 6), (50, 95), (51, 2), (52, 10), (53, 1),
+            (54, 1),
+        ]);
+        for (counts, expect) in [(&s14_run1, vec![24, 48]), (&s14_run2, vec![24, 48])] {
+            let rc = call_region(counts, 3, 6, &bank, &on);
+            assert_eq!(rc.zygosity, Zygosity::Het);
+            assert_eq!(rc.alleles, Some(expect));
+        }
+        // S16 PM31 R0 (unit=3, span=6): selected off-grid 44/46 -> 44 both.
+        let s16_run1 = BTreeMap::from([
+            (6, 5u64), (20, 1), (22, 3), (23, 1), (24, 17), (25, 1), (26, 63),
+            (27, 1), (28, 5), (38, 2), (40, 3), (41, 2), (42, 14), (43, 1),
+            (44, 36), (45, 3), (46, 27), (48, 6), (49, 1), (50, 3),
+        ]);
+        let s16_run2 = BTreeMap::from([
+            (6, 2u64), (18, 2), (20, 5), (22, 17), (23, 2), (24, 57), (25, 2),
+            (26, 121), (27, 1), (28, 4), (38, 5), (39, 2), (40, 14), (41, 1),
+            (42, 41), (43, 2), (44, 53), (45, 2), (46, 78), (47, 2), (48, 8),
+            (50, 1),
+        ]);
+        for (counts, expect) in [(&s16_run1, vec![26, 44]), (&s16_run2, vec![26, 44])] {
+            let rc = call_region(counts, 3, 6, &bank, &on);
+            assert_eq!(rc.zygosity, Zygosity::Het);
+            assert_eq!(rc.alleles, Some(expect));
+        }
+        // S21 PM22 R1 (unit=2, span=46): off-grid 35 -> 36; low-support chains
+        // must not merge the short allele 23 into the long ladder.
+        let s21_run1 = BTreeMap::from([
+            (6, 1u64), (21, 1), (23, 147), (24, 2), (26, 1), (30, 1), (31, 1),
+            (32, 2), (33, 4), (34, 10), (35, 12), (36, 17), (37, 9), (38, 1),
+            (39, 2),
+        ]);
+        let s21_run2 = BTreeMap::from([
+            (6, 1u64), (10, 1), (12, 1), (21, 1), (22, 1), (23, 506), (24, 4),
+            (25, 2), (27, 1), (29, 1), (30, 3), (31, 6), (32, 11), (33, 21),
+            (34, 24), (35, 48), (36, 43), (37, 26), (38, 4), (39, 7), (40, 2),
+            (41, 1), (42, 1), (46, 1),
+        ]);
+        for (counts, expect) in [(&s21_run1, vec![23, 36]), (&s21_run2, vec![23, 36])] {
+            let rc = call_region(counts, 2, 46, &bank, &on);
+            assert_eq!(rc.zygosity, Zygosity::Het);
+            assert_eq!(rc.alleles, Some(expect));
+        }
+        // S04 PM09 R3 (unit=2, span=64): bimodal deep-valley ladder centers on 28
+        // in both runs.
+        let s04_run1 = BTreeMap::from([
+            (13, 2u64), (15, 72), (17, 1), (20, 1), (22, 4), (23, 1), (24, 18),
+            (26, 84), (27, 2), (28, 8), (30, 22), (32, 74), (34, 7), (36, 1),
+            (38, 1), (40, 1), (42, 2), (44, 3),
+        ]);
+        let s04_run2 = BTreeMap::from([
+            (13, 2u64), (15, 81), (17, 1), (20, 1), (21, 1), (22, 3), (24, 21),
+            (26, 94), (27, 2), (28, 19), (29, 1), (30, 19), (32, 69), (34, 3),
+            (40, 1), (42, 4), (44, 3),
+        ]);
+        for (counts, expect) in [(&s04_run1, vec![15, 28]), (&s04_run2, vec![15, 28])] {
+            let rc = call_region(counts, 2, 64, &bank, &on);
+            assert_eq!(rc.zygosity, Zygosity::Het);
+            assert_eq!(rc.alleles, Some(expect));
+        }
+    }
+
+    #[test]
+    fn broad_allele_center_uses_repeat_grid_cluster_center() {
         let bank = GenericBank::embedded();
         // S19 PM05 R1 (unit=2, span=26): 1208 and 1213 both call the short
         // allele 20 and a broad long-AG slippage ladder. The cluster median

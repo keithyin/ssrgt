@@ -200,11 +200,14 @@ flank-discovery strategies, gated by `--het-refine true` (default `true`;
   alleles keep the stricter 0.40 cutoff.
 - Broad allele cluster center refinement (`--broad-allele-center`, default
   `true`; `--broad-allele-center-min-span-units`, default `4.0`): for het calls,
-  when a selected allele's repeat-grid length cluster spans at least the
-  configured number of repeat units, replace that allele with the
-  support-weighted median of the cluster on the repeat grid and refit the pair
-  EM. This centers wide slippage ladders (e.g. long AG repeats at the panel
-  edge) instead of picking a single support-mode peak.
+  when a selected allele's length cluster spans at least the configured number
+  of repeat units, replace that allele with a grid-aware cluster center and
+  refit the pair EM: on-grid selected alleles use the repeat-grid cluster median
+  (or the grid-snapped support-weighted mean for deeply bimodal ladders);
+  off-grid selected alleles use the support-anchored observed median, snapped to
+  the repeat grid only when that grid point has real read support. This centers
+  wide slippage ladders (e.g. long AG repeats at the panel edge) instead of
+  picking a single support-mode peak.
 
 ## Primer mismatch-cluster consensus identification and routing
 
