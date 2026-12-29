@@ -155,6 +155,24 @@ fn empty_region_call(unit: usize) -> RegionCall {
     }
 }
 
+/// Per-read tie margin below which a fully out-of-panel ML/mode disagreement
+/// falls back to the observed histogram mode.
+const PANEL_TIE_MARGIN_PER_READ: f64 = 0.05;
+
+/// Whether a hom modal-guard decision should fall back to the histogram mode
+/// because of incomplete panel copy support.
+///
+/// The legacy edge-clamp rule keeps the mode when ML is inside the calibrated
+/// panel copy range and the mode lies outside it. For the case where both ML
+/// and mode lie outside the panel, a broad extrapolated kernel can produce
+/// spurious near-ties; prefer the observed mode only when the per-read ML
+/// margin is also small, avoiding overrides of well-separated long-allele
+/// peaks.
+fn panel_support_override(ml_in_panel: bool, mode_in_panel: bool, margin_per_read: f64) -> bool {
+    (ml_in_panel && !mode_in_panel)
+        || (!ml_in_panel && !mode_in_panel && margin_per_read <= PANEL_TIE_MARGIN_PER_READ)
+}
+
 pub fn call_region(
     counts: &BTreeMap<i32, u64>,
     unit: usize,
@@ -212,10 +230,11 @@ pub fn call_region(
 
     // Hom-region modal fallback guard. The observed histogram mode over
     // the candidate set is the highest-support allele; ties prefer higher hom
-    // LL, then the smaller allele. If the panel-clamped ML best-hom allele
-    // differs from the mode, fall back to the mode when either:
-    //   * edge_clamped: the ML allele is within panel copy support while the
-    //     mode allele lies beyond it (its kernel is a clamped edge kernel), or
+    // LL, then the smaller allele. If the ML best-hom allele differs from the
+    // mode, fall back to the mode when either:
+    //   * panel_support_override: either candidate lies outside the panel copy
+    //     support (its kernel is clamped/extrapolated rather than calibrated),
+    //     or
     //   * the per-read ML log-likelihood margin over the mode is <= threshold.
     // Het calling (decision and allele pair) is unchanged.
     let mut imode = 0usize;
@@ -233,13 +252,11 @@ pub fn call_region(
     let mode_a = cands[imode];
     let modal_trigger = if opts.modal_guard && mode_a != best_hom_a {
         let modal_margin = (best_hom_ll - hom_ll[imode]).max(0.0);
-        let (min_copy, max_copy) = bank.panel_copy_bounds(unit);
-        let ml_copy = bank.allele_panel_copy(unit, best_hom_a);
-        let mode_copy = bank.allele_panel_copy(unit, mode_a);
-        let ml_in_panel = (min_copy..=max_copy).contains(&ml_copy);
-        let mode_in_panel = (min_copy..=max_copy).contains(&mode_copy);
-        let edge_clamped = ml_in_panel && !mode_in_panel;
-        edge_clamped || modal_margin / n <= opts.modal_margin_per_read
+        let ml_in_panel = bank.allele_in_panel(unit, best_hom_a);
+        let mode_in_panel = bank.allele_in_panel(unit, mode_a);
+        let margin_per_read = modal_margin / n;
+        panel_support_override(ml_in_panel, mode_in_panel, margin_per_read)
+            || margin_per_read <= opts.modal_margin_per_read
     } else {
         false
     };
@@ -881,6 +898,176 @@ mod tests {
         }
     }
 
+    fn pipeline_opts() -> GenotypeOpts {
+        GenotypeOpts {
+            modal_guard: true,
+            modal_margin_per_read: 0.01,
+            het_mode_guard: true,
+            adj_minor_longer: 0.25,
+            dlln_adj: Some(0.39),
+            ..GenotypeOpts::default()
+        }
+    }
+
+    const S10_PM03_R0_RUN1: &[(i32, u64)] = &[
+        (42, 1),
+        (46, 1),
+        (48, 3),
+        (50, 14),
+        (51, 1),
+        (52, 30),
+        (53, 3),
+        (54, 55),
+        (55, 1),
+        (56, 6),
+        (58, 3),
+    ];
+
+    const S10_PM03_R0_RUN2: &[(i32, u64)] = &[
+        (42, 2),
+        (44, 1),
+        (46, 4),
+        (48, 18),
+        (49, 2),
+        (50, 38),
+        (51, 2),
+        (52, 128),
+        (53, 3),
+        (54, 173),
+        (55, 3),
+        (56, 23),
+        (57, 3),
+        (58, 1),
+    ];
+
+    fn counts_from(pairs: &[(i32, u64)]) -> BTreeMap<i32, u64> {
+        pairs.iter().copied().collect()
+    }
+
+    const S10_PM03_R1_RUN1: &[(i32, u64)] = &[(27, 2), (28, 116)];
+    const S10_PM03_R1_RUN2: &[(i32, u64)] = &[(21, 1), (27, 5), (28, 391), (29, 4)];
+    const S10_PM03_R2_RUN1: &[(i32, u64)] = &[(8, 118)];
+    const S10_PM03_R2_RUN2: &[(i32, u64)] = &[(8, 398), (9, 3)];
+
+    const S10_PM03_VEC_RUN1: &[(&str, u64)] = &[
+        ("54,28,8", 55),
+        ("52,28,8", 29),
+        ("50,28,8", 13),
+        ("56,28,8", 6),
+        ("48,28,8", 3),
+        ("53,28,8", 3),
+        ("58,28,8", 3),
+        ("42,28,8", 1),
+        ("46,28,8", 1),
+        ("50,27,8", 1),
+        ("51,28,8", 1),
+        ("52,27,8", 1),
+        ("55,28,8", 1),
+    ];
+
+    const S10_PM03_VEC_RUN2: &[(&str, u64)] = &[
+        ("54,28,8", 168),
+        ("52,28,8", 125),
+        ("50,28,8", 37),
+        ("56,28,8", 22),
+        ("48,28,8", 18),
+        ("46,28,8", 4),
+        ("53,28,8", 3),
+        ("54,29,8", 3),
+        ("49,28,8", 2),
+        ("51,28,8", 2),
+        ("52,28,9", 2),
+        ("54,27,8", 2),
+        ("55,28,8", 2),
+        ("57,28,8", 2),
+        ("42,21,8", 1),
+        ("42,28,8", 1),
+        ("44,28,8", 1),
+        ("50,27,8", 1),
+        ("52,27,8", 1),
+        ("55,27,8", 1),
+        ("56,28,9", 1),
+        ("57,29,8", 1),
+        ("58,28,8", 1),
+    ];
+
+    fn region_measurement(
+        idx: usize,
+        start: usize,
+        end: usize,
+        motifs: &str,
+        unit: usize,
+        counts: BTreeMap<i32, u64>,
+    ) -> RegionMeasurement {
+        RegionMeasurement {
+            spec: RegionSpec {
+                idx,
+                start,
+                end,
+                span: end - start,
+                motifs: motifs.to_string(),
+                unit,
+                left_anchor: String::new(),
+                right_anchor: String::new(),
+                left_mode: AnchorMode::Anchor,
+                right_mode: AnchorMode::Anchor,
+                pad_l: 0,
+                pad_r: 0,
+                l_start_t: 0,
+                r_start_t: 0,
+            },
+            k_left: 0,
+            k_right: 0,
+            counts_adj: counts.clone(),
+            counts_ext: counts.clone(),
+            counts_raw: counts.clone(),
+            counts: counts,
+            n_missing: 0,
+        }
+    }
+
+    fn s10_pm03_locus(run2: bool) -> LocusMeasurement {
+        let (r0, r1, r2, vec, n_reads) = if run2 {
+            (
+                counts_from(S10_PM03_R0_RUN2),
+                counts_from(S10_PM03_R1_RUN2),
+                counts_from(S10_PM03_R2_RUN2),
+                S10_PM03_VEC_RUN2,
+                401,
+            )
+        } else {
+            (
+                counts_from(S10_PM03_R0_RUN1),
+                counts_from(S10_PM03_R1_RUN1),
+                counts_from(S10_PM03_R2_RUN1),
+                S10_PM03_VEC_RUN1,
+                118,
+            )
+        };
+        let mut vec_counts = BTreeMap::new();
+        for (key, count) in vec {
+            let k: Vec<i32> = key.split(',').map(|x| x.parse().unwrap()).collect();
+            vec_counts.insert(k, *count);
+        }
+        LocusMeasurement {
+            barcode: if run2 {
+                "Adaptor-barcode211-0".to_string()
+            } else {
+                "Adaptor-barcode259-2".to_string()
+            },
+            primer: "PM03".to_string(),
+            n_reads,
+            template_len: 279,
+            raw_len_counts: BTreeMap::new(),
+            regions: vec![
+                region_measurement(0, 47, 89, "TCx21", 2, r0),
+                region_measurement(1, 120, 141, "GCTx3;AGCCCCx2", 3, r1),
+                region_measurement(2, 239, 251, "GCATx3", 4, r2),
+            ],
+            vec_counts,
+        }
+    }
+
     fn parse_anchor_mode(value: &str) -> AnchorMode {
         match value {
             "anchor" => AnchorMode::Anchor,
@@ -1151,8 +1338,13 @@ mod tests {
             (53, 3),
             (54, 10),
         ]);
+        // Adjacent-allele per-minor-read normalization now calls the balanced
+        // 50/52 double peak heterozygous; raise the minor-fraction requirement
+        // in this test to pin the hom-path modal guard behaviour.
         let off = GenotypeOpts {
             modal_guard: false,
+            adj_minor: 0.99,
+            adj_minor_longer: 0.99,
             ..GenotypeOpts::default()
         };
         let rc = call_region(&counts, 2, 52, &bank, &off);
@@ -1160,7 +1352,11 @@ mod tests {
         assert_eq!(rc.best_hom, 50);
         assert_eq!(rc.alleles, Some(vec![50]));
 
-        let on = GenotypeOpts::default();
+        let on = GenotypeOpts {
+            adj_minor: 0.99,
+            adj_minor_longer: 0.99,
+            ..GenotypeOpts::default()
+        };
         assert!(on.modal_guard);
         let rc = call_region(&counts, 2, 52, &bank, &on);
         assert_eq!(rc.zygosity, Zygosity::Hom);
@@ -1213,6 +1409,67 @@ mod tests {
         let default = GenotypeOpts::default();
         let rc = call_region(&counts, 2, 34, &bank, &default);
         assert_eq!(rc.alleles, Some(vec![30]));
+    }
+
+    #[test]
+    fn s10_pm03_hom_54_both_runs_with_panel_edge_kernel() {
+        let bank = GenericBank::embedded();
+        let opts = pipeline_opts();
+        for (label, pairs) in [("run1", S10_PM03_R0_RUN1), ("run2", S10_PM03_R0_RUN2)] {
+            let rc = call_region(&counts_from(pairs), 2, 42, &bank, &opts);
+            assert_eq!(rc.zygosity, Zygosity::Hom, "{label}");
+            assert_eq!(rc.alleles, Some(vec![54]), "{label}");
+        }
+    }
+
+    #[test]
+    fn s10_pm03_genotype_locus_calls_consistent_90_both_runs() {
+        let bank = GenericBank::embedded();
+        let opts = pipeline_opts();
+        for run2 in [false, true] {
+            let rec = s10_pm03_locus(run2);
+            let call = genotype_locus(&rec, &bank, &opts);
+            let label = if run2 { "run2" } else { "run1" };
+            assert_eq!(call.genotype, "90", "{label}");
+            assert_eq!(call.zygosity, Zygosity::Hom, "{label}");
+            assert_eq!(call.alleles, Some(vec![90]), "{label}");
+        }
+    }
+
+    #[test]
+    fn modal_guard_both_out_of_panel_falls_back_to_mode_s10_run2() {
+        let bank = GenericBank::embedded();
+        let counts = counts_from(S10_PM03_R0_RUN2);
+        // With the adjacent-allele normalization S10 now calls het under the
+        // pipeline options; disable het here to exercise the hom-path guard.
+        let opts = GenotypeOpts {
+            adj_minor: 0.99,
+            adj_minor_longer: 0.99,
+            ..pipeline_opts()
+        };
+        let rc = call_region(&counts, 2, 42, &bank, &opts);
+        // Both ML best-hom (52, copy 26) and histogram mode (54, copy 27)
+        // are outside panel copy bounds 3..=25.
+        assert_eq!(rc.best_hom, 52);
+        assert!(!bank.allele_in_panel(2, rc.best_hom));
+        let mode = *counts.iter().max_by_key(|(&len, &c)| (c, len)).unwrap().0;
+        assert_eq!(mode, 54);
+        assert!(!bank.allele_in_panel(2, mode));
+        assert_eq!(rc.zygosity, Zygosity::Hom);
+        assert_eq!(rc.alleles, Some(vec![54]));
+    }
+
+    #[test]
+    fn panel_support_override_covers_panel_edge_combinations() {
+        // Legacy edge clamp: ML in panel, mode out of panel.
+        assert!(panel_support_override(true, false, 1.0));
+        // Both in panel: no panel override (margin threshold handles ties).
+        assert!(!panel_support_override(true, true, 0.0));
+        // Both out of panel: only override for a near-tie margin.
+        assert!(panel_support_override(false, false, 0.01));
+        assert!(!panel_support_override(false, false, 0.5));
+        // ML out of panel, mode in panel: unchanged legacy behaviour.
+        assert!(!panel_support_override(false, true, 0.0));
     }
 
     #[test]

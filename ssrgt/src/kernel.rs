@@ -13,6 +13,17 @@ pub use crate::panel_data::PanelData;
 pub const MAXD: i32 = 80;
 pub const EPS: f64 = 1e-7;
 
+/// Number of trailing panel copies used to fit the per-bin copy trend for
+/// out-of-panel (`copy > max panel copy`) extrapolation.
+const EXTRAP_WINDOW: usize = 2;
+/// Exponential saturation time constant (in copy units) for out-of-panel
+/// extrapolation. The local slope at the panel edge sets the initial rate;
+/// the trend saturates smoothly instead of growing without bound.
+const EXTRAP_TAU: f64 = 1.5;
+/// Probability floor / upper cap applied while extrapolating a delta bin.
+const EXTRAP_PROB_FLOOR: f64 = 1e-7;
+const EXTRAP_PROB_CAP: f64 = 0.999;
+
 /// Number of delta bins: deltas `-MAXD..=MAXD`.
 const NBINS: usize = (2 * MAXD + 1) as usize;
 
@@ -116,10 +127,84 @@ impl KernelBank {
         best
     }
 
+    /// Extrapolate the per-copy delta distribution beyond the largest panel
+    /// copy (`copy > max_copy`).
+    ///
+    /// The panel-derived smoothed shapes at the trailing `EXTRAP_WINDOW`
+    /// copies are fit per delta bin with a plain linear copy trend. Starting
+    /// from the max-copy shape, each bin follows an exponentially saturating
+    /// curve toward `p_edge + slope * EXTRAP_TAU` (clamped to
+    /// `[EXTRAP_PROB_FLOOR, EXTRAP_PROB_CAP]`) with time constant
+    /// `EXTRAP_TAU`. This lets the central peak height and stutter shoulders
+    /// evolve with repeat copy number while keeping far-copy extrapolation
+    /// bounded. Returns `None` when fewer than two trailing copies exist so
+    /// the caller can keep the legacy edge-clamp behaviour.
+    fn extrapolate_above_panel(&self, unit: usize, copy: i32, sigma: f64) -> Option<Vec<f64>> {
+        let cs = &self.copies[&unit];
+        let max_copy = *cs.last()?;
+        let start = cs.len().saturating_sub(EXTRAP_WINDOW);
+        let window = &cs[start..];
+        if window.len() < 2 {
+            return None;
+        }
+
+        let window_probs: Vec<Vec<f64>> = window
+            .iter()
+            .map(|&c| {
+                self.smooth_panel_logk(unit, c, sigma)
+                    .into_iter()
+                    .map(f64::exp)
+                    .collect()
+            })
+            .collect();
+        let anchor = window_probs.last()?;
+
+        let mx = window.iter().map(|&c| c as f64).sum::<f64>() / window.len() as f64;
+        let den: f64 = window
+            .iter()
+            .map(|&c| {
+                let d = c as f64 - mx;
+                d * d
+            })
+            .sum();
+
+        let k = (copy - max_copy) as f64;
+        let decay = (-k / EXTRAP_TAU).exp();
+        let mut probs = Vec::with_capacity(NBINS);
+        for j in 0..NBINS {
+            let slope = if den > 0.0 {
+                let my: f64 = window_probs.iter().map(|p| p[j]).sum::<f64>() / window.len() as f64;
+                window
+                    .iter()
+                    .zip(window_probs.iter())
+                    .map(|(&c, p)| (c as f64 - mx) * (p[j] - my))
+                    .sum::<f64>()
+                    / den
+            } else {
+                0.0
+            };
+            let p_edge = anchor[j];
+            let p_inf = (p_edge + slope * EXTRAP_TAU).clamp(EXTRAP_PROB_FLOOR, EXTRAP_PROB_CAP);
+            let p = (p_inf + (p_edge - p_inf) * decay).max(EXTRAP_PROB_FLOOR);
+            probs.push(p);
+        }
+        let sum: f64 = probs.iter().sum();
+        if sum <= 0.0 || !sum.is_finite() {
+            return None;
+        }
+        Some(probs.into_iter().map(|p| (p / sum).ln()).collect())
+    }
+
     fn smooth_panel_logk(&self, unit: usize, copy: i32, sigma: f64) -> Vec<f64> {
         let unit = self.resolve_unit(unit);
         let cs = &self.copies[&unit];
-        let qcopy = copy.clamp(cs[0], cs[cs.len() - 1]);
+        let max_copy = *cs.last().expect("panel copy list is non-empty");
+        if copy > max_copy {
+            if let Some(extrap) = self.extrapolate_above_panel(unit, copy, sigma) {
+                return extrap;
+            }
+        }
+        let qcopy = copy.clamp(cs[0], max_copy);
 
         let mut ws: Vec<f64> = cs
             .iter()
@@ -239,6 +324,15 @@ impl GenericBank {
         (cs[0], *cs.last().expect("panel copy list is non-empty"))
     }
 
+    /// Whether `(unit, allele_len)` maps to a copy number covered by the
+    /// calibration panel (i.e. its kernel is not top/bottom clamped or
+    /// extrapolated).
+    pub fn allele_in_panel(&self, unit: usize, allele_len: i32) -> bool {
+        let (min_copy, max_copy) = self.panel_copy_bounds(unit);
+        let copy = self.allele_panel_copy(unit, allele_len);
+        (min_copy..=max_copy).contains(&copy)
+    }
+
     pub fn kernel_matrix(&self, unit: usize, obs_lens: &[f64], alleles: &[i32]) -> Vec<Vec<f64>> {
         let log_eps = EPS.ln();
         let mut mat = vec![vec![0.0; alleles.len()]; obs_lens.len()];
@@ -316,11 +410,21 @@ mod tests {
             assert_eq!(expected.len(), 2 * MAXD as usize + 1);
 
             let got = bank.logk_for(unit, allele_len);
-            assert_close(
-                &got,
-                &expected,
-                &format!("logk unit={unit} allele_len={allele_len}"),
-            );
+            let copy = bank.allele_panel_copy(unit, allele_len);
+            let (lo, hi) = bank.panel_copy_bounds(unit);
+            if (lo..=hi).contains(&copy) {
+                assert_close(
+                    &got,
+                    &expected,
+                    &format!("logk unit={unit} allele_len={allele_len}"),
+                );
+            } else {
+                // Out-of-panel alleles intentionally use the copy-evolving
+                // extrapolation (covered by dedicated tests below); the
+                // Python fixture only pins panel-calibrated behaviour.
+                assert!(got.len() == 2 * MAXD as usize + 1);
+                assert!(got.iter().all(|v| v.is_finite()));
+            }
 
             let again = bank.logk_for(unit, allele_len);
             assert!(
@@ -510,10 +614,12 @@ mod tests {
             "logk unit=5 allele=3 (clamped to copy 4)",
         );
 
-        // Top clamp: copy 6 vs copy 20 both qcopy=6.
+        // Panel max copy (copy 6 for unit 5) stays exactly on the calibrated
+        // kernel; out-of-panel copy 20 now evolves from the trailing trend
+        // instead of being frozen to copy 6.
         let a30 = bank.logk_for(5, 30);
         let a100 = bank.logk_for(5, 100);
-        assert_eq!(*a30, *a100);
+        assert_ne!(*a30, *a100);
         let expected_top = [
             -8.73974151955493,
             -9.41806065260529,
@@ -530,17 +636,17 @@ mod tests {
             &a30,
             &idxs,
             &expected_top,
-            "logk unit=5 allele=30 (clamped to copy 6)",
+            "logk unit=5 allele=30 (panel max copy 6)",
         );
         assert_ne!(*a30, *a3);
 
-        // Direct smooth clamping checks.
+        // Direct smooth checks: bottom clamp remains frozen, top extrapolates.
         let kb = &bank.kb;
         assert_eq!(
             kb.smooth_panel_logk(5, 1, 2.5),
             kb.smooth_panel_logk(5, 4, 2.5)
         );
-        assert_eq!(
+        assert_ne!(
             kb.smooth_panel_logk(5, 100, 2.5),
             kb.smooth_panel_logk(5, 6, 2.5)
         );
@@ -631,5 +737,82 @@ mod tests {
             -13.166596087202972,
         ];
         assert_close_at(&got, &idxs, &expected, "custom params unit=4 allele=10");
+    }
+
+    #[test]
+    fn out_of_panel_kernel_evolves_with_copy() {
+        let bank = GenericBank::embedded();
+        let p0 = |allele_len: i32| {
+            let k = bank.logk_for(2, allele_len);
+            k[MAXD as usize].exp()
+        };
+        let p_neg2 = |allele_len: i32| {
+            let k = bank.logk_for(2, allele_len);
+            k[(MAXD - 2) as usize].exp()
+        };
+        let p_pos2 = |allele_len: i32| {
+            let k = bank.logk_for(2, allele_len);
+            k[(MAXD + 2) as usize].exp()
+        };
+
+        // copy 25 (in panel), copy 26, copy 27, far copy 50.
+        let p0_25 = p0(50);
+        let p0_26 = p0(52);
+        let p0_27 = p0(54);
+        let p0_50 = p0(100);
+        assert!(
+            p0_25 > p0_26 && p0_26 > p0_27,
+            "central peak must decrease as copy grows: {p0_25} {p0_26} {p0_27}"
+        );
+        assert_ne!(*bank.logk_for(2, 52), *bank.logk_for(2, 54));
+        assert!(
+            p_neg2(54) > p_neg2(50),
+            "shoulders must evolve with copy: {} vs {}",
+            p_neg2(54),
+            p_neg2(50)
+        );
+        assert!(
+            p_pos2(54) > p_pos2(50),
+            "shoulders must evolve with copy: {} vs {}",
+            p_pos2(54),
+            p_pos2(50)
+        );
+        // Far extrapolation saturates instead of blowing up.
+        assert!(p0_50.is_finite() && p0_50 > 0.2 && p0_50 < p0_27);
+    }
+
+    #[test]
+    fn far_out_of_panel_kernels_remain_finite_and_normalized() {
+        let bank = GenericBank::embedded();
+        for unit in 0usize..=8 {
+            for allele_len in [60, 100, 200, 500] {
+                let k = bank.logk_for(unit, allele_len);
+                assert_eq!(k.len(), 2 * MAXD as usize + 1);
+                assert!(
+                    k.iter().all(|v| v.is_finite()),
+                    "non-finite kernel unit={unit} allele_len={allele_len}"
+                );
+                let sum: f64 = k.iter().map(|v| v.exp()).sum();
+                assert!(
+                    (sum - 1.0).abs() < 1e-9,
+                    "kernel not normalized unit={unit} allele_len={allele_len}: sum={sum}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn allele_in_panel_boundaries() {
+        let bank = GenericBank::embedded();
+        // unit 2 covers copies 3..=25 -> lengths 50 is in range, 52 is out.
+        assert!(bank.allele_in_panel(2, 50));
+        assert!(bank.allele_in_panel(2, 48));
+        assert!(!bank.allele_in_panel(2, 52));
+        assert!(!bank.allele_in_panel(2, 100));
+        // unit 5 covers copies 4..=6 -> length 20 in range, length 10 below.
+        assert!(bank.allele_in_panel(5, 20));
+        assert!(bank.allele_in_panel(5, 30));
+        assert!(!bank.allele_in_panel(5, 10));
+        assert!(!bank.allele_in_panel(5, 40));
     }
 }
